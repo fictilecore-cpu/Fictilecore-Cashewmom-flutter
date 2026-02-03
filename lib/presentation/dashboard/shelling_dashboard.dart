@@ -112,8 +112,8 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context) {
     final List<Widget> _pages = <Widget>[
       CheckInPage(),
-      TasksPage(),
- 
+      TasksPage(tenantId: widget.tenantId, employeeId: widget.employeeId),
+
       ViewTasksPage(tenantId: widget.tenantId, employeeId: widget.employeeId),
 
       MorePage(),
@@ -264,7 +264,6 @@ class CheckInPage extends StatelessWidget {
                     },
                   ),
 
-         
                   _dashboardCard(
                     title: "Attendance",
                     icon: Icons.event_available,
@@ -280,7 +279,7 @@ class CheckInPage extends StatelessWidget {
                     },
                   ),
 
-                                _dashboardCard(
+                  _dashboardCard(
                     title: "Employees Attendance",
                     icon: Icons.dashboard,
                     color: Colors.orange,
@@ -350,57 +349,49 @@ class CheckInPage extends StatelessWidget {
 }
 
 // ---------------- Tasks Page (Fetch + PDF Download) ---------------- //
+
 class TasksPage extends StatefulWidget {
+  final int tenantId;
+  final int employeeId;
+
+  const TasksPage({
+    super.key,
+    required this.tenantId,
+    required this.employeeId,
+  });
+
   @override
   State<TasksPage> createState() => _TasksPageState();
 }
 
-
 class _TasksPageState extends State<TasksPage> {
-  List<dynamic> reports = [];
   bool isLoading = true;
-
-  late int tenantId;
-  late int employeeId;
+  List<dynamic> reports = [];
 
   @override
   void initState() {
     super.initState();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-
-      final auth = Provider.of<AuthProvider>(context, listen: false);
-
-      tenantId = auth.tenantId ?? 1;
-      employeeId = auth.employeeId ?? 1;
-
-      fetchReports();
-    });
+    _loadReports();
   }
 
-  // ----------------------------------------------------------------------
-  // FETCH REPORTS
-  // ----------------------------------------------------------------------
-  Future<void> fetchReports() async {
-    final apiUrl =
-        "http://192.168.29.215:8080/api/roasting-reports/tenant/$tenantId/pending";
+  // ---------------------------------------------------
+  // FETCH ROASTING REPORTS (PENDING)
+  // ---------------------------------------------------
+  Future<void> _loadReports() async {
+    setState(() => isLoading = true);
+
+    final url =
+        "http://localhost:8080/api/roasting-reports/tenant/${widget.tenantId}/pending";
 
     try {
-      final response = await http.get(Uri.parse(apiUrl));
+      final res = await http.get(Uri.parse(url));
 
-      if (!mounted) return;
+      if (res.statusCode == 200) {
+        final List data = jsonDecode(res.body);
 
-      if (response.statusCode == 200) {
-        final List data = jsonDecode(response.body);
+        data.sort((a, b) => (b["date"] ?? "").compareTo(a["date"] ?? ""));
 
-        // Sort by newest date first
-        data.sort((a, b) {
-          final ad = DateTime.tryParse(a["date"] ?? "") ?? DateTime(1970);
-          final bd = DateTime.tryParse(b["date"] ?? "") ?? DateTime(1970);
-          return bd.compareTo(ad);
-        });
-
+        if (!mounted) return;
         setState(() {
           reports = data;
           isLoading = false;
@@ -408,87 +399,144 @@ class _TasksPageState extends State<TasksPage> {
       } else {
         setState(() => isLoading = false);
       }
-    } catch (e) {
+    } catch (_) {
       setState(() => isLoading = false);
     }
   }
 
-  // ----------------------------------------------------------------------
-  // OPEN UPDATE POPUP
-  // ----------------------------------------------------------------------
+  // ---------------------------------------------------
+  // PATCH ROASTING STATUS → COMPLETED
+  // ---------------------------------------------------
+  Future<void> _markRoastingCompleted(int reportId) async {
+    final url =
+        "http://localhost:8080/api/roasting-reports/tenant/${widget.tenantId}/report/$reportId";
+
+    final res = await http.patch(
+      Uri.parse(url),
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode({"status": "Completed"}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception("Failed to update Shelling status");
+    }
+  }
+
+  // ---------------------------------------------------
+  // UPDATE / SUBMIT DIALOG
+  // ---------------------------------------------------
   void _openUpdateDialog(Map<String, dynamic> report) {
-    final wholesCtrl =
-        TextEditingController(text: report["wholes"]?.toString() ?? "");
-    final brokenCtrl =
-        TextEditingController(text: report["broken"]?.toString() ?? "");
-    final rejectionCtrl =
-        TextEditingController(text: report["rejection"]?.toString() ?? "");
-    final uncutCtrl =
-        TextEditingController(text: report["uncut"]?.toString() ?? "");
-    final partlyCtrl =
-        TextEditingController(text: report["partly"]?.toString() ?? "");
+    final wholesCtrl = TextEditingController();
+    final brokenCtrl = TextEditingController();
+    final rejectionCtrl = TextEditingController();
+    final uncutCtrl = TextEditingController();
+    final partlyCtrl = TextEditingController();
+    final totalCtrl = TextEditingController();
 
     showDialog(
       context: context,
-      builder: (context) {
+      barrierDismissible: false,
+      builder: (dialogContext) {
         return AlertDialog(
-          title: const Text("Update Roasting Details"),
+          title: const Text("Submit Shelling Output"),
+
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _readOnlyField("Date", report["date"]),
-                _readOnlyField("Lot Mark", report["lotMark"]),
-                _readOnlyField("Origin", report["origin"]),
-                _readOnlyField("Per Bag Weight", report["perBagWeight"]),
-                _readOnlyField("Size Range", report["sizeRange"]),
-                _readOnlyField("No of Bags", report["noOfBags"]),
-                _readOnlyField("Production Qty", report["productionQty"]),
-                _readOnlyField(
-                    "Total Production Mts", report["totalProductionMts"]),
-                _readOnlyField("Percentage", report["percentage"]),
-                _readOnlyField("Count Per Kg", report["countPerKg"]),
-                _readOnlyField("Status", report["status"]),
-                _readOnlyField("Roaster Name", report["roasterName"]),
-                _readOnlyField(
-                    "Temp For VN Machine", report["tempForVnMachine"]),
-                _readOnlyField(
-                    "Roasting Duration", report["roastingDuration"]),
-                _readOnlyField("Soacking Moisture", report["soackingMoisture"]),
-                _readOnlyField(
-                    "Moisture After Roasting", report["moistureAfterRoasting"]),
-                _readOnlyField("Cooking Time", report["cookingTime"]),
-                _readOnlyField("Dry RCN Moisture", report["dryRcnMoisture"]),
-                _readOnlyField("Total Roasted", report["totalRoasted"]),
-                _readOnlyField("Cutting Line", report["cuttingLine"]),
+                // 🔒 READ-ONLY DATA
+                _readOnlyRow("Lot Mark", report["lotMark"]),
+                _readOnlyRow("Origin", report["origin"]),
+                _readOnlyRow("Size Range", report["sizeRange"]),
+                _readOnlyRow("No Of Bags", report["noOfBags"]),
+                _readOnlyRow("Production Qty", report["productionQty"]),
+                const Divider(height: 24),
 
-                const SizedBox(height: 12),
-
-                // Editable Fields
-                textBox("Wholes", wholesCtrl),
-                textBox("Broken", brokenCtrl),
-                textBox("Rejection", rejectionCtrl),
-                textBox("Uncut", uncutCtrl),
-                textBox("Partly", partlyCtrl),
+                // ✏️ INPUTS
+                _numberInput("Wholes", wholesCtrl),
+                _numberInput("Broken", brokenCtrl),
+                _numberInput("Rejection", rejectionCtrl),
+                _numberInput("Uncut", uncutCtrl),
+                _numberInput("Partly", partlyCtrl),
+                _numberInput("Total", totalCtrl),
               ],
             ),
           ),
+
           actions: [
+            // ❌ CANCEL
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text("Cancel"),
             ),
+
+            // ✅ SUBMIT
             ElevatedButton(
-              onPressed: () {
-                submitRoastingReport(
-                  report,
-                  wholesCtrl.text,
-                  brokenCtrl.text,
-                  rejectionCtrl.text,
-                  uncutCtrl.text,
-                  partlyCtrl.text,
-                );
-                Navigator.pop(context);
+              onPressed: () async {
+                final payload = {
+                  // ===== IDs & DATE =====
+                  "id": report["id"],
+
+                  // ===== ROASTING DATA (FROM API) =====
+                  "lotMark": report["lotMark"],
+                  "origin": report["origin"],
+                  "perBagWeight": report["perBagWeight"],
+                  "sizeRange": report["sizeRange"],
+                  "noOfBags": report["noOfBags"],
+                  "productionQty": report["productionQty"],
+                  "totalProductionMts": report["totalProductionMts"],
+                  "percentage": report["percentage"],
+                  "countPerKg": report["countPerKg"],
+                  "cookingTime": report["cookingTime"],
+                  "dryRcnMoisture": report["dryRcnMoisture"],
+                  "roasterName": report["roasterName"],
+                  "tempForVnMachine": report["tempForVnMachine"],
+                  "roastingDuration": report["roastingDuration"],
+                  "soackingMoisture": report["soackingMoisture"],
+                  "moistureAfterRoasting": report["moistureAfterRoasting"],
+                  "totalRoasted": report["totalRoasted"],
+                  "cuttingLine": report["cuttingLine"],
+
+                  // ===== SHELLING DATA (USER INPUT) =====
+                  "wholes": int.tryParse(wholesCtrl.text) ?? 0,
+                  "broken": int.tryParse(brokenCtrl.text) ?? 0,
+                  "rejection": int.tryParse(rejectionCtrl.text) ?? 0,
+                  "uncut": int.tryParse(uncutCtrl.text) ?? 0,
+                  "partly": int.tryParse(partlyCtrl.text) ?? 0,
+                  "total": int.tryParse(totalCtrl.text) ?? 0,
+                };
+
+                try {
+                  // 1️⃣ SUBMIT SHELLING
+                  final postUrl =
+                      "http://localhost:8080/api/shelling-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
+
+                  final postRes = await http.post(
+                    Uri.parse(postUrl),
+                    headers: {"Content-Type": "application/json"},
+                    body: jsonEncode(payload),
+                  );
+
+                  if (postRes.statusCode != 200 && postRes.statusCode != 201) {
+                    throw Exception("Shelling submission failed");
+                  }
+
+                  // 2️⃣ PATCH ROASTING STATUS
+                  await _markRoastingCompleted(report["id"]);
+
+                  if (!mounted) return;
+
+                  // 3️⃣ CLOSE + REFRESH
+                  Navigator.pop(dialogContext);
+                  await _loadReports();
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Submitted & Completed")),
+                  );
+                } catch (e) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(e.toString())));
+                }
               },
               child: const Text("Submit"),
             ),
@@ -498,35 +546,123 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  // ----------------------------------------------------------------------
-  // READ ONLY FIELD
-  // ----------------------------------------------------------------------
-  Widget _readOnlyField(String label, dynamic value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade200,
-              borderRadius: BorderRadius.circular(6),
+  // ---------------------------------------------------
+  // UI
+  // ---------------------------------------------------
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (reports.isEmpty) {
+      return const Center(child: Text("No reports found"));
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.all(16),
+      child: SizedBox(
+        width: 1200,
+        child: Column(
+          children: [
+            // ===== HEADER BAR =====
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blueGrey.shade700,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: const [
+                  Expanded(child: _Header("Lot")),
+                  Expanded(child: _Header("Origin")),
+                  Expanded(child: _Header("Size")),
+                  Expanded(child: _Header("Bags")),
+                  Expanded(child: _Header("Qty")),
+                  Expanded(child: _Header("Date")),
+                  Expanded(child: _Header("Action")),
+                ],
+              ),
             ),
-            child: Text(value?.toString() ?? "-"),
+
+            const SizedBox(height: 8),
+
+            // ===== TABLE ROWS =====
+            ...reports.map((r) {
+              final date = r["date"] != null
+                  ? DateFormat('dd/MM/yyyy').format(DateTime.parse(r["date"]))
+                  : "-";
+
+              return Card(
+                margin: const EdgeInsets.symmetric(vertical: 6),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(r["lotMark"] ?? "-")),
+                      Expanded(child: Text(r["origin"] ?? "-")),
+                      Expanded(child: Text(r["sizeRange"] ?? "-")),
+                      Expanded(child: Text("${r["noOfBags"] ?? "-"}")),
+                      Expanded(child: Text("${r["productionQty"] ?? "-"}")),
+                      Expanded(child: Text(date)),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: r["status"] == "Completed"
+                              ? null
+                              : () => _openUpdateDialog(r),
+                          child: Text(
+                            r["status"] == "Completed" ? "Submitted" : "Update",
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------
+  // HELPERS
+  // ---------------------------------------------------
+  Widget _readOnlyRow(String label, dynamic value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Expanded(
+            flex: 6,
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(value?.toString() ?? "-"),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget textBox(String label, TextEditingController c) {
+  Widget _numberInput(String label, TextEditingController ctrl) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
-        controller: c,
+        controller: ctrl,
         keyboardType: TextInputType.number,
         decoration: InputDecoration(
           labelText: label,
@@ -535,156 +671,20 @@ class _TasksPageState extends State<TasksPage> {
       ),
     );
   }
+}
 
-  // ----------------------------------------------------------------------
-  // API CALL – POST + PATCH
-  // ----------------------------------------------------------------------
-  Future<void> submitRoastingReport(
-    Map<String, dynamic> report,
-    String wholes,
-    String broken,
-    String rejection,
-    String uncut,
-    String partly,
-  ) async {
-    final postUrl = Uri.parse(
-        "http://192.168.29.215:8080/api/shelling-reports/tenant/$tenantId/employee/$employeeId");
+// ---------------------------------------------------
+// HEADER WIDGET
+// ---------------------------------------------------
+class _Header extends StatelessWidget {
+  final String title;
+  const _Header(this.title);
 
-    final patchUrl = Uri.parse(
-        "http://192.168.29.215:8080/api/roasting-reports/${report["id"]}");
-
-    final payload = {
-      "lotMark": report["lotMark"],
-      "origin": report["origin"],
-      "sizeRange": report["sizeRange"],
-      "noOfBags": report["noOfBags"],
-      "productionQty": report["productionQty"],
-      "percentage": report["percentage"],
-      "countPerKg": report["countPerKg"],
-      "totalProductionMts": report["totalProductionMts"],
-      "cookingTime": report["cookingTime"],
-      "dryRcnMoisture": report["dryRcnMoisture"],
-      "roasterName": report["roasterName"],
-      "tempForVnMachine": report["tempForVnMachine"],
-      "roastingDuration": report["roastingDuration"],
-      "soackingMoisture": report["soackingMoisture"],
-      "moistureAfterRoasting": report["moistureAfterRoasting"],
-      "totalRoasted": report["totalRoasted"],
-
-      // New fields
-      "wholes": double.tryParse(wholes),
-      "broken": double.tryParse(broken),
-      "rejection": double.tryParse(rejection),
-      "uncut": double.tryParse(uncut),
-      "partly": double.tryParse(partly),
-
-      "tenant": {"id": tenantId},
-      "employee": {"id": employeeId},
-    };
-
-    try {
-      final postRes = await http.post(
-        postUrl,
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode(payload),
-      );
-
-      if (postRes.statusCode == 200 || postRes.statusCode == 201) {
-        final patchRes = await http.patch(
-          patchUrl,
-          headers: {"Content-Type": "application/json"},
-          body: jsonEncode({"status": "Completed"}),
-        );
-
-        if (patchRes.statusCode == 200) {
-          setState(() => report["status"] = "Completed");
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Roasting Report Submitted!")),
-          );
-
-          return;
-        }
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Submission failed")),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: $e")),
-      );
-    }
-  }
-
-  // ----------------------------------------------------------------------
-  // UI LIST VIEW
-  // ----------------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
-    if (isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (reports.isEmpty) {
-      return const Center(child: Text("No reports found."));
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: reports.length,
-      itemBuilder: (context, index) {
-        final r = reports[index];
-
-        return Card(
-          elevation: 4,
-          margin: const EdgeInsets.symmetric(vertical: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Lot: ${r["lotMark"]}",
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    Text(r["date"] ?? "-",
-                        style: const TextStyle(color: Colors.grey)),
-                  ],
-                ),
-
-                const SizedBox(height: 10),
-
-                Text("Origin: ${r["origin"]}"),
-                Text("Per Bag Weight: ${r["perBagWeight"]}"),
-                Text("Size: ${r["sizeRange"]}"),
-                Text("Bags: ${r["noOfBags"]}"),
-                Text("Production: ${r["productionQty"]}"),
-                Text("Total Mts: ${r["totalProductionMts"]}"),
-                Text("Percentage: ${r["percentage"]}"),
-                Text("Count Per Kg: ${r["countPerKg"]}"),
-                Text("Cooking Time: ${r["cookingTime"]}"),
-                Text("Dry RCN Moisture: ${r["dryRcnMoisture"]}"),
-                Text("Total Roasted: ${r["totalRoasted"]}"),
-
-                const SizedBox(height: 14),
-
-                ElevatedButton(
-                  onPressed: r["status"] == "Completed"
-                      ? null
-                      : () => _openUpdateDialog(r),
-                  child: Text(
-                      r["status"] == "Completed" ? "Submitted" : "Update Task"),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    return Text(
+      title,
+      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
     );
   }
 }
@@ -709,241 +709,147 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
   List<Map<String, dynamic>> tasks = [];
   bool isLoading = true;
   List<bool> expanded = [];
+  DateTime? selectedDate;
 
   @override
   void initState() {
     super.initState();
-    fetchCookingReports();
+    fetchShellingReports();
   }
 
-  Future<void> fetchCookingReports() async {
-    final url = Uri.parse(
-      'http://192.168.29.215:8080/api/shelling-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}',
-    );
+  Future<void> fetchShellingReports() async {
+    setState(() => isLoading = true);
+
+    String url =
+        'http://192.168.29.215:8080/api/shelling-reports/ViewEmplyeeUpdates'
+        '?tenantId=${widget.tenantId}&employeeId=${widget.employeeId}';
+
+    if (selectedDate != null) {
+      url += '&date=${DateFormat('yyyy-MM-dd').format(selectedDate!)}';
+    }
 
     try {
-      final response = await http.get(url);
+      final response = await http.get(Uri.parse(url));
       if (!mounted) return;
 
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
 
-        final filteredTasks = data.map<Map<String, dynamic>>((report) {
-          String lot = '';
-          if (report["lotMark"] != null && report["lotMark"].contains("-")) {
-            lot = report["lotMark"].split("-")[0];
-          }
-
+        final mapped = data.map<Map<String, dynamic>>((r) {
           return {
-            "id": report["id"],
-            "lot": lot,
-            "date": report["date"] ?? '',
-            "origin": report["origin"] ?? '',
-            "size": report["sizeRange"] ?? '',
-            "totalBags": report["noOfBags"]?.toInt() ?? 0,
-            "productionQty": report["productionQty"] ?? 0,
-            "percentage": report["percentage"] ?? 0,
-            "countPerKg": report["countPerKg"] ?? 0,
-            "status": report["status"] ?? '',
-            "cookingTime": report["cookingTime"] ?? '',
-            "dryRcnMoisture": report["dryRcnMoisture"] ?? '',
+            "date": r["date"] ?? '',
+            "lotMark": r["lotMark"] ?? '',
+            "origin": r["origin"] ?? '',
+            "sizeRange": r["sizeRange"] ?? '',
+            "productionQty": r["productionQty"] ?? 0,
 
-            // 🔥 New roasting fields
-            "roasterName": report["roasterName"] ?? '',
-            "tempForVnMachine": report["tempForVnMachine"] ?? '',
-            "roastingDuration": report["roastingDuration"] ?? '',
-            "soackingMoisture": report["soackingMoisture"] ?? '',
-            "moistureAfterRoasting": report["moistureAfterRoasting"] ?? '',
-            "totalRoasted": report["totalRoasted"] ?? '',
-            "cuttingLine": report["cuttingLine"] ?? '',
+            "dryRcnMoisture": r["dryRcnMoisture"] ?? '',
+            "roasterName": r["roasterName"] ?? '',
+            "moistureAfterRoasting": r["moistureAfterRoasting"] ?? '',
+            "totalRoasted": r["totalRoasted"] ?? 0,
+            "cuttingLine": r["cuttingLine"] ?? '',
+
+            "wholes": r["wholes"] ?? 0,
+            "total": r["total"] ?? 0,
           };
         }).toList();
 
-        /// sort by latest
-        filteredTasks.sort((a, b) {
-          final dateA = DateTime.tryParse(a["date"] ?? '') ?? DateTime(1970);
-          final dateB = DateTime.tryParse(b["date"] ?? '') ?? DateTime(1970);
-          return dateA.compareTo(dateB);
+        mapped.sort((a, b) {
+          final da = DateTime.tryParse(a["date"]) ?? DateTime(1970);
+          final db = DateTime.tryParse(b["date"]) ?? DateTime(1970);
+          return db.compareTo(da);
         });
 
         setState(() {
-          tasks = filteredTasks.reversed.toList();
-          expanded = List.filled(tasks.length, false);
+          tasks = mapped;
           isLoading = false;
         });
       } else {
-        isLoading = false;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed: ${response.statusCode}")),
-        );
+        setState(() => isLoading = false);
       }
     } catch (e) {
-      if (!mounted) return;
-      isLoading = false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Error: $e")));
+      setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> pickDate() async {
+    DateTime now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: selectedDate ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 5),
+    );
+
+    if (picked != null) {
+      setState(() {
+        selectedDate = picked;
+      });
+      await fetchShellingReports();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : tasks.isEmpty
-            ? const Center(child: Text("No tasks found"))
-            : ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: tasks.length,
-                itemBuilder: (context, index) {
-                  final task = tasks[index];
-                  final isExpanded = expanded[index];
-
-                  final formattedDate = task["date"].isNotEmpty
-                      ? DateFormat(
-                          'dd/MM/yyyy',
-                        ).format(DateTime.parse(task["date"]))
-                      : 'N/A';
-
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        expanded[index] = !expanded[index];
-                      });
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      margin: const EdgeInsets.symmetric(vertical: 6),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.grey.shade300,
-                            blurRadius: 6,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Header Row
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                  horizontal: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.blue.shade100,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  "${tasks.length - index}",
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  task["lot"],
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                formattedDate,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade700,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          if (isExpanded) ...[
-                            const Divider(),
-
-                            _buildInfoRow("Lot", task["lot"]),
-                            _buildInfoRow("Origin", task["origin"]),
-                            _buildInfoRow("Size", task["size"]),
-                            _buildInfoRow("Total Bags", task["totalBags"]),
-                            _buildInfoRow(
-                              "Production Qty",
-                              task["productionQty"],
-                            ),
-                            _buildInfoRow("Percentage", task["percentage"]),
-                            _buildInfoRow("Count Per Kg", task["countPerKg"]),
-                            _buildInfoRow("Status", task["status"]),
-
-                            // 🔥 Cooking
-                            _buildInfoRow("Cooking Time", task["cookingTime"]),
-                            _buildInfoRow(
-                              "Dry RCN Moisture",
-                              task["dryRcnMoisture"],
-                            ),
-
-                            // 🔥 Roasting Fields
-                            _buildInfoRow("Roaster Name", task["roasterName"]),
-                            _buildInfoRow(
-                              "Temp For VN Machine",
-                              task["tempForVnMachine"],
-                            ),
-                            _buildInfoRow(
-                              "Roasting Duration",
-                              task["roastingDuration"],
-                            ),
-                            _buildInfoRow(
-                              "Soacking Moisture",
-                              task["soackingMoisture"],
-                            ),
-                            _buildInfoRow(
-                              "Moisture After Roasting",
-                              task["moistureAfterRoasting"],
-                            ),
-                            _buildInfoRow(
-                              "Total Roasted",
-                              task["totalRoasted"],
-                            ),
-                            _buildInfoRow("Cutting Line", task["cuttingLine"]),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-      ),
-      backgroundColor: Colors.grey.shade100,
-    );
-  }
-
-  Widget _buildInfoRow(String title, dynamic value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 4,
-            child: Text(
-              "$title:",
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-          Expanded(
-            flex: 6,
-            child: Text("$value", overflow: TextOverflow.ellipsis),
-          ),
+      appBar: AppBar(
+        title: const Text("Shelling Reports"),
+        actions: [
+          IconButton(icon: const Icon(Icons.date_range), onPressed: pickDate),
         ],
       ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : tasks.isEmpty
+          ? const Center(child: Text("No reports found"))
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SingleChildScrollView(
+                child: DataTable(
+                  headingRowColor: MaterialStateProperty.all(
+                    Colors.grey.shade200,
+                  ),
+                  columns: const [
+                    DataColumn(label: Text("Date")),
+                    DataColumn(label: Text("Lot")),
+                    DataColumn(label: Text("Origin")),
+                    DataColumn(label: Text("Size")),
+                    DataColumn(label: Text("Prod Qty")),
+                    DataColumn(label: Text("Dry Moist")),
+                    DataColumn(label: Text("Roaster")),
+                    DataColumn(label: Text("After Roast")),
+                    DataColumn(label: Text("Roasted")),
+                    DataColumn(label: Text("Cut Line")),
+                    DataColumn(label: Text("Wholes")),
+                    DataColumn(label: Text("Total")),
+                  ],
+                  rows: tasks.map((t) {
+                    final date = t["date"].toString().isNotEmpty
+                        ? DateFormat(
+                            'dd/MM/yyyy',
+                          ).format(DateTime.parse(t["date"]))
+                        : 'N/A';
+
+                    return DataRow(
+                      cells: [
+                        DataCell(Text(date)),
+                        DataCell(Text(t["lotMark"])),
+                        DataCell(Text(t["origin"])),
+                        DataCell(Text(t["sizeRange"])),
+                        DataCell(Text("${t["productionQty"]}")),
+                        DataCell(Text(t["dryRcnMoisture"])),
+                        DataCell(Text(t["roasterName"])),
+                        DataCell(Text(t["moistureAfterRoasting"])),
+                        DataCell(Text("${t["totalRoasted"]}")),
+                        DataCell(Text(t["cuttingLine"])),
+                        DataCell(Text("${t["wholes"]}")),
+                        DataCell(Text("${t["total"]}")),
+                      ],
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
     );
   }
 }
@@ -1019,7 +925,7 @@ class MorePage extends StatelessWidget {
 
           const SizedBox(height: 32),
 
-          _buildLogoutTile(context,auth),
+          _buildLogoutTile(context, auth),
         ],
       ),
     );
@@ -1120,20 +1026,16 @@ class MorePage extends StatelessWidget {
       ),
       child: ListTile(
         leading: const Icon(Icons.logout, color: Colors.red),
-        title: const Text(
-          "Logout",
-          style: TextStyle(color: Colors.red),
-        ),
+        title: const Text("Logout", style: TextStyle(color: Colors.red)),
         onTap: () async {
-              await auth.logout();
-              Navigator.pop(context);
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const LoginPage()),
-                (route) => false,
-              );
-            },
-        
+          await auth.logout();
+          Navigator.pop(context);
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const LoginPage()),
+            (route) => false,
+          );
+        },
       ),
     );
   }

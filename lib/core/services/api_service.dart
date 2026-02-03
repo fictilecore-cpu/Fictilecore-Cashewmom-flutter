@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 
 class ApiService {
 
-  final String baseUrl = "http://192.168.29.215:8080/api";
+  final String baseUrl = "http://localhost:8080/api";
 
   // -------------------------------
   // COMMON HEADERS
