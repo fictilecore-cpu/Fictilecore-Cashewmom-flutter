@@ -789,7 +789,7 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
 
       return {
         "date": task["date"].split("T")[0],
-        "lotMark": "${task["lot"]}-${task["mark"]}",
+        "lotMark": task["lot"],
         "origin": task["origin"],
         "perBagWeight": task["perBagWeight"],
         "sizeRange": task["size"],

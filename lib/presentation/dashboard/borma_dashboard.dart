@@ -350,8 +350,6 @@ class CheckInPage extends StatelessWidget {
 
 // ---------------- Tasks Page (Fetch + PDF Download) ---------------- //
 
-
-
 class TasksPage extends StatefulWidget {
   final int tenantId;
   final int employeeId;
@@ -377,7 +375,7 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   // ---------------------------------------------------
-  // FETCH SHELLING REPORTS (PENDING)
+  // FETCH PENDING SHELLING REPORTS
   // ---------------------------------------------------
   Future<void> _loadReports() async {
     setState(() => isLoading = true);
@@ -387,11 +385,9 @@ class _TasksPageState extends State<TasksPage> {
 
     try {
       final res = await http.get(Uri.parse(url));
-
       if (res.statusCode == 200) {
         final List data = jsonDecode(res.body);
         data.sort((a, b) => (b["date"] ?? "").compareTo(a["date"] ?? ""));
-
         if (!mounted) return;
         setState(() {
           reports = data;
@@ -406,166 +402,21 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   // ---------------------------------------------------
-  // PATCH ROASTING STATUS → COMPLETED
+  // MARK SHELLING REPORT AS COMPLETED
   // ---------------------------------------------------
-  Future<void> _markRoastingCompleted(int reportId) async {
+  Future<void> _markShellingCompleted(int reportId) async {
     final url =
         "http://localhost:8080/api/shelling-reports/tenant/${widget.tenantId}/report/$reportId";
 
-    final res = await http.patch(
+    await http.patch(
       Uri.parse(url),
       headers: {"Content-Type": "application/json"},
       body: jsonEncode({"status": "Completed"}),
     );
-
-    if (res.statusCode != 200) {
-      throw Exception("Failed to update roasting status");
-    }
   }
 
   // ---------------------------------------------------
-  // UPDATE / SUBMIT DIALOG
-  // ---------------------------------------------------
-  void _openUpdateDialog(Map<String, dynamic> report) {
-    final wholesCountAfterBorma = TextEditingController();
-    final wholesShortCountAfterBorma = TextEditingController();
-    final wholesFinalAfterBormaPercent = TextEditingController();
-    final wholesShortAfterBormaPercent = TextEditingController();
-    final brokensCountAfterBorma = TextEditingController();
-    final brokensShortCountAfterBorma = TextEditingController();
-    final totalPercentOfBrokensAfterBorma = TextEditingController();
-    final totalPercentOfShortBrokensAfterBorma = TextEditingController();
-    final totalIssued = TextEditingController();
-    final totalFinal = TextEditingController();
-    final totalShort = TextEditingController();
-    final totalPercent = TextEditingController();
-    final totalShortPercent = TextEditingController();
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text("Submit Shelling Output"),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _readOnlyRow("Lot", report["lotMark"]),
-                _readOnlyRow("Origin", report["origin"]),
-                _readOnlyRow("Size Range", report["sizeRange"]),
-                _readOnlyRow("No Of Bags", report["noOfBags"]),
-                _readOnlyRow("Production Qty", report["productionQty"]),
-                const Divider(height: 24),
-
-                _numberInput("Wholes Count After Borma", wholesCountAfterBorma),
-                _numberInput("Wholes Short Count After Borma",
-                    wholesShortCountAfterBorma),
-                _numberInput("Wholes Final After Borma %",
-                    wholesFinalAfterBormaPercent),
-                _numberInput("Wholes Short After Borma %",
-                    wholesShortAfterBormaPercent),
-                _numberInput("Brokens Count After Borma",
-                    brokensCountAfterBorma),
-                _numberInput("Brokens Short Count After Borma",
-                    brokensShortCountAfterBorma),
-                _numberInput("Total % of Brokens After Borma",
-                    totalPercentOfBrokensAfterBorma),
-                _numberInput("Total % of Short Brokens After Borma",
-                    totalPercentOfShortBrokensAfterBorma),
-                _numberInput("Total Issued", totalIssued),
-                _numberInput("Total Final", totalFinal),
-                _numberInput("Total Short", totalShort),
-                _numberInput("Total %", totalPercent),
-                _numberInput("Total Short %", totalShortPercent),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text("Cancel"),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final payload = {
-                  "id": report["id"],
-                  "date": report["date"],
-                  "lot": report["lotMark"],
-                  "origin": report["origin"],
-                  "size": report["sizeRange"],
-                  "noOfBags": report["noOfBags"],
-                  "productionQty": report["productionQty"],
-                  "perBag": report["perBagWeight"],
-                  "tenantId": widget.tenantId,
-                  "employeeId": widget.employeeId,
-                  "wholesCountAfterBorma":
-                      int.tryParse(wholesCountAfterBorma.text) ?? 0,
-                  "wholesShortCountAfterBorma":
-                      int.tryParse(wholesShortCountAfterBorma.text) ?? 0,
-                  "wholesFinalAfterBormaPercent":
-                      int.tryParse(wholesFinalAfterBormaPercent.text) ?? 0,
-                  "wholesShortAfterBormaPercent":
-                      int.tryParse(wholesShortAfterBormaPercent.text) ?? 0,
-                  "brokensCountAfterBorma":
-                      int.tryParse(brokensCountAfterBorma.text) ?? 0,
-                  "brokensShortCountAfterBorma":
-                      int.tryParse(brokensShortCountAfterBorma.text) ?? 0,
-                  "totalPercentOfBrokensAfterBorma":
-                      int.tryParse(
-                              totalPercentOfBrokensAfterBorma.text) ??
-                          0,
-                  "totalPercentOfShortBrokensAfterBorma":
-                      int.tryParse(
-                              totalPercentOfShortBrokensAfterBorma.text) ??
-                          0,
-                  "totalIssued": int.tryParse(totalIssued.text) ?? 0,
-                  "totalFinal": int.tryParse(totalFinal.text) ?? 0,
-                  "totalShort": int.tryParse(totalShort.text) ?? 0,
-                  "totalPercent": int.tryParse(totalPercent.text) ?? 0,
-                  "totalShortPercent":
-                      int.tryParse(totalShortPercent.text) ?? 0,
-                };
-
-                try {
-                  final postUrl =
-                      "http://localhost:8080/api/borma-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
-
-                  final postRes = await http.post(
-                    Uri.parse(postUrl),
-                    headers: {"Content-Type": "application/json"},
-                    body: jsonEncode(payload),
-                  );
-
-                  if (postRes.statusCode != 200 &&
-                      postRes.statusCode != 201) {
-                    throw Exception("Submission failed");
-                  }
-
-                  await _markRoastingCompleted(report["id"]);
-
-                  if (!mounted) return;
-                  Navigator.pop(dialogContext);
-                  await _loadReports();
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("Submitted & Completed")),
-                  );
-                } catch (e) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              },
-              child: const Text("Submit"),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // ---------------------------------------------------
-  // UI
+  // UI (RESPONSIVE)
   // ---------------------------------------------------
   @override
   Widget build(BuildContext context) {
@@ -577,74 +428,186 @@ class _TasksPageState extends State<TasksPage> {
       return const Center(child: Text("No reports found"));
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        width: 1200,
-        child: Column(
-          children: [
-            // HEADER
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
+    final isMobile = MediaQuery.of(context).size.width < 900;
+
+    return isMobile ? _mobileTable() : _desktopTable();
+  }
+
+  // ---------------------------------------------------
+  // MOBILE UI (TABLE + HORIZONTAL & VERTICAL SCROLL)
+  // ---------------------------------------------------
+  Widget _mobileTable() {
+    return Scrollbar(
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: 700,
+          child: Column(
+            children: [
+              // ---------- HEADER ----------
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 8,
+                ),
                 color: Colors.blueGrey.shade700,
-                borderRadius: BorderRadius.circular(8),
+                child: Row(
+                  children: const [
+                    _MobileHeader("Lot"),
+                    _MobileHeader("Origin"),
+                    _MobileHeader("Size"),
+                    _MobileHeader("Bag Wt"),
+                    _MobileHeader("Status"),
+                    _MobileHeader("Action"),
+                  ],
+                ),
               ),
-              child: Row(
-                children: const [
-                  Expanded(child: _Header("Lot")),
-                  Expanded(child: _Header("Origin")),
-                  Expanded(child: _Header("Size")),
-                  Expanded(child: _Header("Bags")),
-                  Expanded(child: _Header("Qty")),
-                  Expanded(child: _Header("Date")),
-                  Expanded(child: _Header("Action")),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
 
-            // VERTICAL SCROLL
-            SizedBox(
-              height: MediaQuery.of(context).size.height - 220,
-              child: ListView.builder(
-                itemCount: reports.length,
-                itemBuilder: (context, index) {
-                  final r = reports[index];
-                  final date = r["date"] != null
-                      ? DateFormat('dd/MM/yyyy')
-                          .format(DateTime.parse(r["date"]))
-                      : "-";
+              // ---------- DATA ----------
+              SizedBox(
+                height: MediaQuery.of(context).size.height - 180,
+                child: ListView.builder(
+                  itemCount: reports.length,
+                  itemBuilder: (context, index) {
+                    final r = reports[index];
+                    final status = r["status"] ?? "Pending";
+                    final statusColor = status == "Completed"
+                        ? Colors.green
+                        : Colors.orange;
 
-                  return Card(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: Colors.grey.shade300,
+                            width: 0.8,
+                          ),
+                        ),
+                      ),
                       child: Row(
                         children: [
-                          Expanded(child: Text(r["lotMark"] ?? "-")),
-                          Expanded(child: Text(r["origin"] ?? "-")),
-                          Expanded(child: Text(r["sizeRange"] ?? "-")),
-                          Expanded(child: Text("${r["noOfBags"] ?? "-"}")),
+                          _mobileCell(r["lotMark"]),
+                          _mobileCell(r["origin"]),
+                          _mobileCell(r["sizeRange"]),
+                          _mobileCell(r["perBagWeight"]),
                           Expanded(
-                              child: Text("${r["productionQty"] ?? "-"}")),
-                          Expanded(child: Text(date)),
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                color: statusColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
                           Expanded(
                             child: ElevatedButton(
-                              onPressed: r["status"] == "Completed"
+                              onPressed: status == "Completed"
                                   ? null
                                   : () => _openUpdateDialog(r),
-                              child: Text(r["status"] == "Completed"
-                                  ? "Submitted"
-                                  : "Update"),
+                              child: Text(
+                                status == "Completed" ? "Submitted" : "Update",
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------
+  // DESKTOP UI (UNCHANGED)
+  // ---------------------------------------------------
+  Widget _desktopTable() {
+    return Scrollbar(
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: 1200,
+          child: Column(
+            children: [
+              _tableHeader(),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: MediaQuery.of(context).size.height - 220,
+                child: ListView.builder(
+                  itemCount: reports.length,
+                  itemBuilder: (context, index) {
+                    final r = reports[index];
+                    return _tableRow(r);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tableHeader() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.blueGrey.shade700,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: const [
+          _Header("Lot"),
+          _Header("Origin"),
+          _Header("Size"),
+          _Header("Bag Wt"),
+          _Header("Status"),
+          _Header("Action"),
+        ],
+      ),
+    );
+  }
+
+  Widget _tableRow(Map<String, dynamic> r) {
+    final status = r["status"] ?? "Pending";
+    final statusColor = status == "Completed" ? Colors.green : Colors.orange;
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            _cell(r["lotMark"]),
+            _cell(r["origin"]),
+            _cell(r["sizeRange"]),
+            _cell(r["perBagWeight"]),
+            Expanded(
+              child: Text(
+                status,
+                style: TextStyle(
+                  color: statusColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: status == "Completed"
+                    ? null
+                    : () => _openUpdateDialog(r),
+                child: Text(status == "Completed" ? "Submitted" : "Update"),
               ),
             ),
           ],
@@ -654,27 +617,119 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   // ---------------------------------------------------
+  // SUBMIT BORMA REPORT (UNCHANGED)
+  // ---------------------------------------------------
+  void _openUpdateDialog(Map<String, dynamic> report) {
+    final aftrBormaWholesCtrl = TextEditingController();
+    final aftrBormaBrokensCtrl = TextEditingController();
+    final shortWholesCtrl = TextEditingController();
+    final shortBrokensCtrl = TextEditingController();
+    final totalWholesCtrl = TextEditingController();
+    final totalShortCtrl = TextEditingController();
+    final afterBormaKernelMoistureCtrl = TextEditingController();
+    final bormaTimeDurationCtrl = TextEditingController();
+    final bormaTemperatureCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text("Submit Borma Output"),
+          content: SingleChildScrollView(
+            child: Column(
+              children: [
+                _readOnlyRow("Lot Mark", report["lotMark"]),
+                _readOnlyRow("Origin", report["origin"]),
+                _readOnlyRow("Size Range", report["sizeRange"]),
+                _readOnlyRow("Per Bag Weight", report["perBagWeight"]),
+                const Divider(),
+                _numberInput("Kernel Moisture", afterBormaKernelMoistureCtrl),
+                _numberInput("Borma Time Duration", bormaTimeDurationCtrl),
+                _numberInput("Borma Temperature", bormaTemperatureCtrl),
+                _numberInput("After Borma Wholes", aftrBormaWholesCtrl),
+                _numberInput("After Borma Brokens", aftrBormaBrokensCtrl),
+                _numberInput("Short Wholes", shortWholesCtrl),
+                _numberInput("Short Brokens", shortBrokensCtrl),
+                _numberInput("Total Wholes", totalWholesCtrl),
+                _numberInput("Total Short", totalShortCtrl),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              child: const Text("Submit"),
+              onPressed: () async {
+                final payload = {
+                  "lotMark": report["lotMark"],
+                  "origin": report["origin"],
+                  "sizeRange": report["sizeRange"],
+                  "afterBormaKernelMoisture":
+                      double.tryParse(afterBormaKernelMoistureCtrl.text) ?? 0,
+                  "bormaTimeDuration":
+                      double.tryParse(bormaTimeDurationCtrl.text) ?? 0,
+                  "bormaTemperature":
+                      double.tryParse(bormaTemperatureCtrl.text) ?? 0,
+                  "aftrBormaWholes":
+                      double.tryParse(aftrBormaWholesCtrl.text) ?? 0,
+                  "aftrBormaBrokens":
+                      double.tryParse(aftrBormaBrokensCtrl.text) ?? 0,
+                  "shortWholes": double.tryParse(shortWholesCtrl.text) ?? 0,
+                  "shortBrokens": double.tryParse(shortBrokensCtrl.text) ?? 0,
+                  "totalWholes": double.tryParse(totalWholesCtrl.text) ?? 0,
+                  "totalShort": double.tryParse(totalShortCtrl.text) ?? 0,
+                  "status": "Peeling",
+                };
+
+                final postUrl =
+                    "http://localhost:8080/api/borma-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
+
+                final res = await http.post(
+                  Uri.parse(postUrl),
+                  headers: {"Content-Type": "application/json"},
+                  body: jsonEncode(payload),
+                );
+
+                if (res.statusCode == 200 || res.statusCode == 201) {
+                  await _markShellingCompleted(report["id"]);
+                  if (!mounted) return;
+                  Navigator.pop(ctx);
+                  await _loadReports();
+                }
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------
   // HELPERS
   // ---------------------------------------------------
+  Widget _cell(dynamic value) =>
+      Expanded(child: Text(value?.toString() ?? "-"));
+
+  Widget _mobileCell(dynamic value) {
+    return Expanded(
+      child: Text(value?.toString() ?? "-", overflow: TextOverflow.ellipsis),
+    );
+  }
+
   Widget _readOnlyRow(String label, dynamic value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
+          Expanded(child: Text(label)),
           Expanded(
-            flex: 4,
-            child: Text(label,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-          ),
-          Expanded(
-            flex: 6,
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(value?.toString() ?? "-"),
+            child: Text(
+              value?.toString() ?? "-",
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -698,7 +753,7 @@ class _TasksPageState extends State<TasksPage> {
 }
 
 // ---------------------------------------------------
-// HEADER WIDGET
+// HEADER WIDGETS
 // ---------------------------------------------------
 class _Header extends StatelessWidget {
   final String text;
@@ -706,22 +761,43 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        color: Colors.white,
-        fontWeight: FontWeight.bold,
+    return Expanded(
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }
 }
 
+class _MobileHeader extends StatelessWidget {
+  final String text;
+  const _MobileHeader(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
 
 // ---------------------------------------------------
 // HEADER WIDGET
 // ---------------------------------------------------
 
 // ---------------- View Tasks Page ---------------- //
+
+
 
 class ViewTasksPage extends StatefulWidget {
   final int tenantId;
@@ -740,16 +816,15 @@ class ViewTasksPage extends StatefulWidget {
 class _ViewTasksPageState extends State<ViewTasksPage> {
   List<Map<String, dynamic>> tasks = [];
   bool isLoading = true;
-  List<bool> expanded = [];
   DateTime? selectedDate;
 
   @override
   void initState() {
     super.initState();
-    fetchShellingReports();
+    fetchBormaReports();
   }
 
-  Future<void> fetchShellingReports() async {
+  Future<void> fetchBormaReports() async {
     setState(() => isLoading = true);
 
     String url =
@@ -773,16 +848,13 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
             "lotMark": r["lotMark"] ?? '',
             "origin": r["origin"] ?? '',
             "sizeRange": r["sizeRange"] ?? '',
-            "productionQty": r["productionQty"] ?? 0,
-
-            "dryRcnMoisture": r["dryRcnMoisture"] ?? '',
-            "roasterName": r["roasterName"] ?? '',
-            "moistureAfterRoasting": r["moistureAfterRoasting"] ?? '',
-            "totalRoasted": r["totalRoasted"] ?? 0,
-            "cuttingLine": r["cuttingLine"] ?? '',
-
-            "wholes": r["wholes"] ?? 0,
-            "total": r["total"] ?? 0,
+            "afterBormaKernelMoisture": r["afterBormaKernelMoisture"]?.toString() ?? '',
+            "bormaTimeDuration": r["bormaTimeDuration"] ?? '',
+            "bormaTemperature": r["bormaTemperature"] ?? '',
+            "aftrBormaWholes": r["aftrBormaWholes"] ?? 0,
+            "aftrBormaBrokens": r["aftrBormaBrokens"] ?? 0,
+            "shortWholes": r["shortWholes"] ?? 0,
+            "shortBrokens": r["shortBrokens"] ?? 0,
           };
         }).toList();
 
@@ -814,10 +886,8 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
     );
 
     if (picked != null) {
-      setState(() {
-        selectedDate = picked;
-      });
-      await fetchShellingReports();
+      setState(() => selectedDate = picked);
+      await fetchBormaReports();
     }
   }
 
@@ -825,7 +895,7 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Shelling Reports"),
+        title: const Text("Borma Reports"),
         actions: [
           IconButton(icon: const Icon(Icons.date_range), onPressed: pickDate),
         ],
@@ -833,55 +903,52 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : tasks.isEmpty
-          ? const Center(child: Text("No reports found"))
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SingleChildScrollView(
-                child: DataTable(
-                  headingRowColor: MaterialStateProperty.all(
-                    Colors.grey.shade200,
-                  ),
-                  columns: const [
-                    DataColumn(label: Text("Date")),
-                    DataColumn(label: Text("Lot")),
-                    DataColumn(label: Text("Origin")),
-                    DataColumn(label: Text("Size")),
-                    DataColumn(label: Text("Prod Qty")),
-                    DataColumn(label: Text("Dry Moist")),
-                    DataColumn(label: Text("Roaster")),
-                    DataColumn(label: Text("After Roast")),
-                    DataColumn(label: Text("Roasted")),
-                    DataColumn(label: Text("Cut Line")),
-                    DataColumn(label: Text("Wholes")),
-                    DataColumn(label: Text("Total")),
-                  ],
-                  rows: tasks.map((t) {
-                    final date = t["date"].toString().isNotEmpty
-                        ? DateFormat(
-                            'dd/MM/yyyy',
-                          ).format(DateTime.parse(t["date"]))
-                        : 'N/A';
-
-                    return DataRow(
-                      cells: [
-                        DataCell(Text(date)),
-                        DataCell(Text(t["lotMark"])),
-                        DataCell(Text(t["origin"])),
-                        DataCell(Text(t["sizeRange"])),
-                        DataCell(Text("${t["productionQty"]}")),
-                        DataCell(Text(t["dryRcnMoisture"])),
-                        DataCell(Text(t["roasterName"])),
-                        DataCell(Text(t["moistureAfterRoasting"])),
-                        DataCell(Text("${t["totalRoasted"]}")),
-                        DataCell(Text(t["cuttingLine"])),
-                        DataCell(Text("${t["wholes"]}")),
-                        DataCell(Text("${t["total"]}")),
+              ? const Center(child: Text("No reports found"))
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SingleChildScrollView(
+                    child: DataTable(
+                      headingRowColor: MaterialStateProperty.all(
+                        Colors.grey.shade200,
+                      ),
+                      columns: const [
+                        DataColumn(label: Text("Date")),
+                        DataColumn(label: Text("Lot")),
+                        DataColumn(label: Text("Origin")),
+                        DataColumn(label: Text("Size")),
+                        DataColumn(label: Text("K Moisture")),
+                        DataColumn(label: Text("Duration")),
+                        DataColumn(label: Text("Temp C")),
+                        DataColumn(label: Text("Wholes")),
+                        DataColumn(label: Text("Broken")),
+                        DataColumn(label: Text("Short Wls")),
+                        DataColumn(label: Text("Short Brkn")),
                       ],
-                    );
-                  }).toList(),
+                      rows: tasks.map<DataRow>((t) {
+                        final date = (t["date"]?.toString() ?? '').isNotEmpty
+                            ? DateFormat('dd/MM/yyyy')
+                                .format(DateTime.parse(t["date"]))
+                            : 'N/A';
+
+                        return DataRow(
+                          cells: [
+                            DataCell(Text(date)),
+                            DataCell(Text(t["lotMark"] ?? '')),
+                            DataCell(Text(t["origin"] ?? '')),
+                            DataCell(Text(t["sizeRange"] ?? '')),
+                            DataCell(Text("${t["afterBormaKernelMoisture"]}")),
+                            DataCell(Text(t["bormaTimeDuration"] ?? '')),
+                            DataCell(Text(t["bormaTemperature"] ?? '')),
+                            DataCell(Text("${t["aftrBormaWholes"]}")),
+                            DataCell(Text("${t["aftrBormaBrokens"]}")),
+                            DataCell(Text("${t["shortWholes"]}")),
+                            DataCell(Text("${t["shortBrokens"]}")),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
                 ),
-              ),
-            ),
     );
   }
 }

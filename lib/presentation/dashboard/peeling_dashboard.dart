@@ -350,7 +350,6 @@ class CheckInPage extends StatelessWidget {
 
 // ---------------- Tasks Page (Fetch + PDF Download) ---------------- //
 
-
 class TasksPage extends StatefulWidget {
   final int tenantId;
   final int employeeId;
@@ -382,7 +381,7 @@ class _TasksPageState extends State<TasksPage> {
     setState(() => isLoading = true);
 
     final url =
-        "http://localhost:8080/api/borma-reports/tenant/${widget.tenantId}/pending";
+        "http://192.168.29.215:8080/api/borma-reports/tenant/${widget.tenantId}/pending";
 
     try {
       final res = await http.get(Uri.parse(url));
@@ -408,30 +407,28 @@ class _TasksPageState extends State<TasksPage> {
   // ---------------------------------------------------
   // PATCH ROASTING STATUS → COMPLETED
   // ---------------------------------------------------
-  Future<void> _markRoastingCompleted(int reportId) async {
+  Future<void> _markPeelingCompleted(int reportId) async {
     final url =
-        "http://localhost:8080/api/borma-reports/tenant/${widget.tenantId}/report/$reportId";
+        "http://192.168.29.215:8080/api/borma-reports/tenant/${widget.tenantId}/report/$reportId";
 
-    final res = await http.patch(
+    await http.patch(
       Uri.parse(url),
       headers: {"Content-Type": "application/json"},
       body: jsonEncode({"status": "Completed"}),
     );
-    if (res.statusCode != 200) {
-      throw Exception("Failed to update Shelling status");
-    }
   }
 
   // ---------------------------------------------------
   // UPDATE / SUBMIT DIALOG
   // ---------------------------------------------------
   void _openUpdateDialog(Map<String, dynamic> report) {
-    final wholesCtrl = TextEditingController();
-    final brokenCtrl = TextEditingController();
-    final rejectionCtrl = TextEditingController();
-    final uncutCtrl = TextEditingController();
-    final partlyCtrl = TextEditingController();
-    final totalCtrl = TextEditingController();
+    final wwPeeledKgsCtl = TextEditingController();
+    final addTestKgsCtl = TextEditingController();
+    final unPeeledKgsCtl = TextEditingController();
+    final brokenAfterPeelingCtl = TextEditingController();
+    final sauPlCtl = TextEditingController();
+    final rejectionAfterPeeledCtl = TextEditingController();
+    final huskCtl = TextEditingController();
 
     showDialog(
       context: context,
@@ -448,17 +445,20 @@ class _TasksPageState extends State<TasksPage> {
                 _readOnlyRow("Lot Mark", report["lotMark"]),
                 _readOnlyRow("Origin", report["origin"]),
                 _readOnlyRow("Size Range", report["sizeRange"]),
-                _readOnlyRow("No Of Bags", report["noOfBags"]),
-                _readOnlyRow("Production Qty", report["productionQty"]),
+                _readOnlyRow("Issued Wholes", report["issuedWholes"]),
+                _readOnlyRow("Issued Broken", report["issuedBroken"]),
+                _readOnlyRow(" Total Issued", report["totalIssued"]),
+
                 const Divider(height: 24),
 
                 // ✏️ INPUTS
-                _numberInput("Wholes", wholesCtrl),
-                _numberInput("Broken", brokenCtrl),
-                _numberInput("Rejection", rejectionCtrl),
-                _numberInput("Uncut", uncutCtrl),
-                _numberInput("Partly", partlyCtrl),
-                _numberInput("Total", totalCtrl),
+                _numberInput("WW-Peeled", wwPeeledKgsCtl),
+                _numberInput("Add-Testa", addTestKgsCtl),
+                _numberInput("Un Peeled", unPeeledKgsCtl),
+                _numberInput("Brokens", brokenAfterPeelingCtl),
+                _numberInput("SAU -Peeled", sauPlCtl),
+                _numberInput("Rejection", rejectionAfterPeeledCtl),
+                _numberInput("Husk", huskCtl),
               ],
             ),
           ),
@@ -474,42 +474,30 @@ class _TasksPageState extends State<TasksPage> {
             ElevatedButton(
               onPressed: () async {
                 final payload = {
-                  // ===== IDs & DATE =====
-                  "id": report["id"],
-
                   // ===== ROASTING DATA (FROM API) =====
                   "lotMark": report["lotMark"],
                   "origin": report["origin"],
-                  "perBagWeight": report["perBagWeight"],
                   "sizeRange": report["sizeRange"],
-                  "noOfBags": report["noOfBags"],
-                  "productionQty": report["productionQty"],
-                  "totalProductionMts": report["totalProductionMts"],
-                  "percentage": report["percentage"],
-                  "countPerKg": report["countPerKg"],
-                  "cookingTime": report["cookingTime"],
-                  "dryRcnMoisture": report["dryRcnMoisture"],
-                  "roasterName": report["roasterName"],
-                  "tempForVnMachine": report["tempForVnMachine"],
-                  "roastingDuration": report["roastingDuration"],
-                  "soackingMoisture": report["soackingMoisture"],
-                  "moistureAfterRoasting": report["moistureAfterRoasting"],
-                  "totalRoasted": report["totalRoasted"],
-                  "cuttingLine": report["cuttingLine"],
+                  "issuedWholes": report["issuedWholes"],
+                  "issuedBroken": report["issuedBroken"],
+                  "totalIssued": report["totalIssued"],
 
                   // ===== SHELLING DATA (USER INPUT) =====
-                  "wholes": int.tryParse(wholesCtrl.text) ?? 0,
-                  "broken": int.tryParse(brokenCtrl.text) ?? 0,
-                  "rejection": int.tryParse(rejectionCtrl.text) ?? 0,
-                  "uncut": int.tryParse(uncutCtrl.text) ?? 0,
-                  "partly": int.tryParse(partlyCtrl.text) ?? 0,
-                  "total": int.tryParse(totalCtrl.text) ?? 0,
+                  "wwPeeledKgs": int.tryParse(wwPeeledKgsCtl.text) ?? 0,
+                  "addTestKgs": int.tryParse(addTestKgsCtl.text) ?? 0,
+                  "unPeeledKgs": int.tryParse(unPeeledKgsCtl.text) ?? 0,
+                  "brokenAfterPeeling":
+                      int.tryParse(brokenAfterPeelingCtl.text) ?? 0,
+                  "sauPl": int.tryParse(sauPlCtl.text) ?? 0,
+                  "rejectionAfterPeeled":
+                      int.tryParse(rejectionAfterPeeledCtl.text) ?? 0,
+                  "husk": int.tryParse(huskCtl.text) ?? 0,
                 };
 
                 try {
                   // 1️⃣ SUBMIT SHELLING
                   final postUrl =
-                      "http://localhost:8080/api/peeling-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
+                      "http://192.168.29.215:8080/api/peeling-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
 
                   final postRes = await http.post(
                     Uri.parse(postUrl),
@@ -518,11 +506,11 @@ class _TasksPageState extends State<TasksPage> {
                   );
 
                   if (postRes.statusCode != 200 && postRes.statusCode != 201) {
-                    throw Exception("Shelling submission failed");
+                    throw Exception("Peeling submission failed");
                   }
 
                   // 2️⃣ PATCH ROASTING STATUS
-                  await _markRoastingCompleted(report["id"]);
+                  await _markPeelingCompleted(report["id"]);
 
                   if (!mounted) return;
 
@@ -576,12 +564,13 @@ class _TasksPageState extends State<TasksPage> {
               ),
               child: Row(
                 children: const [
+                  Expanded(child: _Header("Date")),
                   Expanded(child: _Header("Lot")),
                   Expanded(child: _Header("Origin")),
                   Expanded(child: _Header("Size")),
-                  Expanded(child: _Header("Bags")),
-                  Expanded(child: _Header("Qty")),
-                  Expanded(child: _Header("Date")),
+                  Expanded(child: _Header("Wholes Issued")),
+                  Expanded(child: _Header("Broken Issued")),
+                  Expanded(child: _Header("Total Issued")),
                   Expanded(child: _Header("Action")),
                 ],
               ),
@@ -694,7 +683,7 @@ class _Header extends StatelessWidget {
 
 class ViewTasksPage extends StatefulWidget {
   final int tenantId;
-  final int employeeId; // kept for compatibility
+  final int employeeId;
 
   const ViewTasksPage({
     super.key,
@@ -707,260 +696,158 @@ class ViewTasksPage extends StatefulWidget {
 }
 
 class _ViewTasksPageState extends State<ViewTasksPage> {
-  DateTime selectedDate = DateTime.now();
+  List<Map<String, dynamic>> tasks = [];
   bool isLoading = true;
-
-  // Day summary
-  double totalIssued = 0;
-  double totalFinal = 0;
-  double totalShort = 0;
-  double totalPercent = 0;
-  double totalShortPercent = 0;
-
-  // Table rows
-  List<dynamic> reports = [];
-
-  String get formattedDate => DateFormat('yyyy-MM-dd').format(selectedDate);
+  DateTime? selectedDate;
 
   @override
   void initState() {
     super.initState();
-    fetchReportsByDate();
+    fetchPeelingReports();
   }
 
-  // ---------------- SAFE DOUBLE PARSER ----------------
-  double _toDouble(dynamic value) {
-    if (value == null) return 0.0;
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value) ?? 0.0;
-    return 0.0;
-  }
-
-  // ---------------- API CALL ----------------
-  Future<void> fetchReportsByDate() async {
+  Future<void> fetchPeelingReports() async {
     setState(() => isLoading = true);
 
-    final url =
-        "http://192.168.29.215:8080/api/peeling-reports/tenant/${widget.tenantId}/date/$formattedDate";
+    String url =
+        'http://192.168.29.215:8080/api/peeling-reports/ViewEmplyeeUpdates'
+        '?tenantId=${widget.tenantId}&employeeId=${widget.employeeId}';
+
+    if (selectedDate != null) {
+      url += '&date=${DateFormat('yyyy-MM-dd').format(selectedDate!)}';
+    }
 
     try {
       final response = await http.get(Uri.parse(url));
       if (!mounted) return;
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+        final List<dynamic> data = jsonDecode(response.body);
+
+        final mapped = data.map<Map<String, dynamic>>((r) {
+          return {
+            "date": r["date"] ?? '',
+            "lotMark": r["lotMark"] ?? '',
+            "origin": r["origin"] ?? '',
+            "sizeRange": r["sizeRange"] ?? '',
+            "issuedWholes": r["issuedWholes"]?.toString() ?? '0',
+            "issuedBroken": r["issuedBroken"]?.toString() ?? '0',
+            "wwPeeledKgs": r["wwPeeledKgs"]?.toString() ?? '0',
+            "addTestKgs": r["addTestKgs"]?.toString() ?? '0',
+            "unPeeledKgs": r["unPeeledKgs"]?.toString() ?? '0',
+            "brokenAfterPeeling": r["brokenAfterPeeling"]?.toString() ?? '0',
+            "sauPl": r["sauPl"]?.toString() ?? '0',
+            "rejectionAfterPeeled":
+                r["rejectionAfterPeeled"]?.toString() ?? '0',
+            "husk": r["husk"]?.toString() ?? '0',
+          };
+        }).toList();
+
+        // Sort descending by date
+        mapped.sort((a, b) {
+          final da = DateTime.tryParse(a["date"] ?? '') ?? DateTime(1970);
+          final db = DateTime.tryParse(b["date"] ?? '') ?? DateTime(1970);
+          return db.compareTo(da);
+        });
 
         setState(() {
-          totalIssued = _toDouble(data['totalIssued']);
-          totalFinal = _toDouble(data['totalFinal']);
-          totalShort = _toDouble(data['totalShort']);
-          totalPercent = _toDouble(data['totalPercent']);
-          totalShortPercent = _toDouble(data['totalShortPercent']);
-          reports = data['reports'] ?? [];
+          tasks = mapped;
           isLoading = false;
         });
       } else {
-        isLoading = false;
-        _showError("Failed to load data (${response.statusCode})");
+        setState(() => isLoading = false);
       }
     } catch (e) {
-      isLoading = false;
-      _showError("Error: $e");
+      setState(() => isLoading = false);
     }
   }
 
-  // ---------------- DATE CONTROLS ----------------
-  void changeDate(int days) {
-    setState(() {
-      selectedDate = selectedDate.add(Duration(days: days));
-    });
-    fetchReportsByDate();
-  }
-
   Future<void> pickDate() async {
+    DateTime now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: selectedDate,
-      firstDate: DateTime(2024),
-      lastDate: DateTime.now(),
+      initialDate: selectedDate ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 5),
     );
 
     if (picked != null) {
       setState(() => selectedDate = picked);
-      fetchReportsByDate();
+      await fetchPeelingReports();
     }
   }
 
-  // ---------------- UI ----------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Borma Daily Report"),
-        centerTitle: true,
+        title: const Text("Peeling Reports"),
+        actions: [
+          IconButton(icon: const Icon(Icons.date_range), onPressed: pickDate),
+        ],
       ),
-      backgroundColor: Colors.grey.shade100,
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
+          : tasks.isEmpty
+          ? const Center(child: Text("No reports found"))
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  // DATE CONTROLS
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left),
-                        onPressed: () => changeDate(-1),
-                      ),
-                      TextButton(
-                        onPressed: pickDate,
-                        child: Text(
-                          DateFormat('dd MMM yyyy').format(selectedDate),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right),
-                        onPressed: () => changeDate(1),
-                      ),
-                    ],
+              scrollDirection: Axis.horizontal,
+              child: SingleChildScrollView(
+                child: DataTable(
+                  headingRowColor: MaterialStateProperty.all(
+                    Colors.grey.shade200,
                   ),
+                  columns: const [
+                    DataColumn(label: Text("Date")),
+                    DataColumn(label: Text("Lot")),
+                    DataColumn(label: Text("Origin")),
+                    DataColumn(label: Text("Size")),
+                    DataColumn(label: Text("Issued Whls")),
+                    DataColumn(label: Text("Issued Brkn")),
+                    DataColumn(label: Text("WW Peeled")),
+                    DataColumn(label: Text("Add Test")),
+                    DataColumn(label: Text("Unpeeled")),
+                    DataColumn(label: Text("Broken")),
+                    DataColumn(label: Text("Sau_Pl")),
+                    DataColumn(label: Text("Rejection")),
+                    DataColumn(label: Text("Husk")),
+                  ],
+                  rows: tasks.map<DataRow>((t) {
+                    final dateStr = t["date"]?.toString() ?? '';
+                    final date = dateStr.isNotEmpty
+                        ? (DateTime.tryParse(dateStr) != null
+                              ? DateFormat(
+                                  'dd/MM/yyyy',
+                                ).format(DateTime.parse(dateStr))
+                              : 'Invalid')
+                        : 'N/A';
 
-                  const SizedBox(height: 20),
-
-                  // SUMMARY CARD
-                  Card(
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          const Text(
-                            "Day Summary",
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          _summaryRow("Total Issued", totalIssued),
-                          _summaryRow("Total Final", totalFinal),
-                          _summaryRow("Total Short", totalShort),
-
-                          const Divider(height: 30),
-
-                          _summaryRow("% Final", totalPercent, isPercent: true),
-                          _summaryRow(
-                            "% Short",
-                            totalShortPercent,
-                            isPercent: true,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 30),
-
-                  // TABLE
-                  if (reports.isEmpty)
-                    const Text("No data available for this date")
-                  else
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: MaterialStateProperty.all(
-                          Colors.blue.shade50,
+                    return DataRow(
+                      cells: [
+                        DataCell(Text(date)),
+                        DataCell(Text(t["lotMark"]?.toString() ?? '')),
+                        DataCell(Text(t["origin"]?.toString() ?? '')),
+                        DataCell(Text(t["sizeRange"]?.toString() ?? '')),
+                        DataCell(Text(t["issuedWholes"]?.toString() ?? '0')),
+                        DataCell(Text(t["issuedBroken"]?.toString() ?? '0')),
+                        DataCell(Text(t["wwPeeledKgs"]?.toString() ?? '0')),
+                        DataCell(Text(t["addTestKgs"]?.toString() ?? '0')),
+                        DataCell(Text(t["unPeeledKgs"]?.toString() ?? '0')),
+                        DataCell(
+                          Text(t["brokenAfterPeeling"]?.toString() ?? '0'),
                         ),
-                        columns: const [
-                          DataColumn(label: Text("Lot")),
-                          DataColumn(label: Text("Issued")),
-                          DataColumn(label: Text("Final")),
-                          DataColumn(label: Text("Short")),
-                          DataColumn(label: Text("% Final")),
-                          DataColumn(label: Text("% Short")),
-                          DataColumn(label: Text("Employee")),
-                        ],
-                        rows: reports.map((r) {
-                          return DataRow(
-                            cells: [
-                              DataCell(Text(r['lot'] ?? r['lotMark'] ?? '-')),
-                              DataCell(
-                                Text(
-                                  _toDouble(
-                                    r['totalIssued'],
-                                  ).toStringAsFixed(2),
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  _toDouble(r['totalFinal']).toStringAsFixed(2),
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  _toDouble(r['totalShort']).toStringAsFixed(2),
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  _toDouble(
-                                    r['totalPercent'],
-                                  ).toStringAsFixed(2),
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  _toDouble(
-                                    r['totalShortPercent'],
-                                  ).toStringAsFixed(2),
-                                ),
-                              ),
-                              DataCell(Text(r['employeeName'] ?? '-')),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                ],
+                        DataCell(Text(t["sauPl"]?.toString() ?? '0')),
+                        DataCell(
+                          Text(t["rejectionAfterPeeled"]?.toString() ?? '0'),
+                        ),
+                        DataCell(Text(t["husk"]?.toString() ?? '0')),
+                      ],
+                    );
+                  }).toList(),
+                ),
               ),
             ),
     );
-  }
-
-  // ---------------- HELPERS ----------------
-  Widget _summaryRow(String label, double value, {bool isPercent = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-          Text(
-            isPercent
-                ? "${value.toStringAsFixed(2)} %"
-                : value.toStringAsFixed(2),
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Colors.blue,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 }
 
@@ -1035,7 +922,7 @@ class MorePage extends StatelessWidget {
 
           const SizedBox(height: 32),
 
-          _buildLogoutTile(context,auth),
+          _buildLogoutTile(context, auth),
         ],
       ),
     );
@@ -1136,20 +1023,16 @@ class MorePage extends StatelessWidget {
       ),
       child: ListTile(
         leading: const Icon(Icons.logout, color: Colors.red),
-        title: const Text(
-          "Logout",
-          style: TextStyle(color: Colors.red),
-        ),
+        title: const Text("Logout", style: TextStyle(color: Colors.red)),
         onTap: () async {
-              await auth.logout();
-              Navigator.pop(context);
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const LoginPage()),
-                (route) => false,
-              );
-            },
-        
+          await auth.logout();
+          Navigator.pop(context);
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const LoginPage()),
+            (route) => false,
+          );
+        },
       ),
     );
   }
