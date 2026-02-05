@@ -87,7 +87,9 @@ class MyApp extends StatelessWidget {
           employeeId: employeeId ?? 0,);
 
       case 'grading':
-        return GradingDashboardApp(tenantName: tenantName);
+        return GradingDashboardApp(tenantName: tenantName,
+                  tenantId: tenantId ?? 0,
+          employeeId: employeeId ?? 0,);
 
       case 'peeling':
         return PeelingDashboardApp(tenantName: tenantName,

@@ -726,7 +726,7 @@ class _ViewTasksPageState extends State<ViewTasksPage> {
 
         final mapped = data.map<Map<String, dynamic>>((r) {
           return {
-            "date": r["date"] ?? '',
+          
             "lotMark": r["lotMark"] ?? '',
             "origin": r["origin"] ?? '',
             "sizeRange": r["sizeRange"] ?? '',

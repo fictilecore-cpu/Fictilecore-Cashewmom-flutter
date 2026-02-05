@@ -368,6 +368,8 @@ class TasksPage extends StatefulWidget {
 
 class _PendingCalibrationPageState extends State<TasksPage> {
   final ApiService apiService = ApiService();
+  final ScrollController _horizontalCtrl = ScrollController();
+
   bool isLoading = true;
   List<dynamic> reports = [];
 
@@ -390,6 +392,12 @@ class _PendingCalibrationPageState extends State<TasksPage> {
     _loadReports();
   }
 
+  @override
+  void dispose() {
+    _horizontalCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadReports() async {
     final data = await apiService.fetchPendingCalibrationReports(
       tenantId: widget.tenantId,
@@ -404,7 +412,7 @@ class _PendingCalibrationPageState extends State<TasksPage> {
   }
 
   // ---------------------------------------------------
-  // UPDATE DIALOG
+  // UPDATE DIALOG (FIXED)
   // ---------------------------------------------------
   void _openUpdateDialog(Map<String, dynamic> report) {
     final cookingTimeCtrl = TextEditingController();
@@ -422,90 +430,100 @@ class _PendingCalibrationPageState extends State<TasksPage> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text("Roasting – Base Details"),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text("Roasting – Base Details"),
 
-                // 🔒 READ-ONLY BASE DATA
-                _readOnlyRow("Date", report["date"]),
-                _readOnlyRow("Lot Mark", report["lotMark"]),
-                _readOnlyRow("Origin", report["origin"]),
-                _readOnlyRow("Per Bag Weight", report["perBagWeight"]),
-                _readOnlyRow("Size Range", report["sizeRange"]),
-                _readOnlyRow("No Of Bags", report["noOfBags"]),
-                _readOnlyRow("Production Qty", report["productionQty"]),
-                _readOnlyRow("Percentage", report["percentage"]),
-                _readOnlyRow("Count / Kg", report["countPerKg"]),
+              // ✅ HEIGHT CONSTRAINT FIX
+              content: SizedBox(
+                width: double.maxFinite,
+                height: MediaQuery.of(context).size.height * 0.75,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _readOnlyRow("Date", report["date"]),
+                      _readOnlyRow("Lot Mark", report["lotMark"]),
+                      _readOnlyRow("Origin", report["origin"]),
+                      _readOnlyRow("Per Bag Weight", report["perBagWeight"]),
+                      _readOnlyRow("Size Range", report["sizeRange"]),
+                      _readOnlyRow("No Of Bags", report["noOfBags"]),
+                      _readOnlyRow("Production Qty", report["productionQty"]),
+                      _readOnlyRow("Percentage", report["percentage"]),
+                      _readOnlyRow("Count / Kg", report["countPerKg"]),
 
-                const Divider(height: 24),
+                      const Divider(height: 24),
 
-                // ✏️ EDITABLE FIELDS
-                _input("Cooking Time", cookingTimeCtrl),
-                _numberInput("Dry RCN Moisture", dryMoistureCtrl),
-                _input("Roaster Name", roasterCtrl),
-                _numberInput("Temp for VN Machine", tempVnCtrl),
-                _input("Roasting Duration", roastDurationCtrl),
-                _numberInput("Soaking Moisture", soakingMoistureCtrl),
-                _numberInput("Moisture After Roasting", moistureAfterCtrl),
-                _numberInput("Total Roasted", totalRoastedCtrl),
+                      _input("Cooking Time", cookingTimeCtrl),
+                      _numberInput("Dry RCN Moisture", dryMoistureCtrl),
+                      _input("Roaster Name", roasterCtrl),
+                      _numberInput("Temp for VN Machine", tempVnCtrl),
+                      _input("Roasting Duration", roastDurationCtrl),
+                      _numberInput("Soaking Moisture", soakingMoistureCtrl),
+                      _numberInput("Moisture After Roasting", moistureAfterCtrl),
+                      _numberInput("Total Roasted", totalRoastedCtrl),
 
-                const SizedBox(height: 12),
+                      const SizedBox(height: 12),
 
-                DropdownButtonFormField<String>(
-                  value: selectedCuttingLine,
-                  decoration: const InputDecoration(
-                    labelText: "Cutting Line",
-                    border: OutlineInputBorder(),
-                  ),
-                  items: cuttingLineOptions
-                      .map(
-                        (e) => DropdownMenuItem(
-                          value: e,
-                          child: Text(e),
+                      DropdownButtonFormField<String>(
+                        value: selectedCuttingLine,
+                        decoration: const InputDecoration(
+                          labelText: "Cutting Line",
+                          border: OutlineInputBorder(),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) => selectedCuttingLine = v!,
+                        items: cuttingLineOptions
+                            .map(
+                              (e) => DropdownMenuItem(
+                                value: e,
+                                child: Text(e),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          setDialogState(() {
+                            selectedCuttingLine = v!;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final success =
+                        await apiService.submitRoastingReport(
+                      tenantId: widget.tenantId,
+                      employeeId: widget.employeeId,
+                      report: report,
+                      cookingTime: cookingTimeCtrl.text,
+                      dryMoisture: dryMoistureCtrl.text,
+                      roaster: roasterCtrl.text,
+                      tempVn: tempVnCtrl.text,
+                      roastDuration: roastDurationCtrl.text,
+                      soackingMoisture: soakingMoistureCtrl.text,
+                      moistureAfterRoast: moistureAfterCtrl.text,
+                      totalRoasted: totalRoastedCtrl.text,
+                      cuttingLine: selectedCuttingLine,
+                    );
+
+                    if (success && mounted) {
+                      Navigator.of(dialogContext).pop();
+                      _loadReports();
+                    }
+                  },
+                  child: const Text("Submit"),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(); // ✅ Cancel works
-              },
-              child: const Text("Cancel"),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final success =
-                    await apiService.submitRoastingReport(
-                  tenantId: widget.tenantId,
-                  employeeId: widget.employeeId,
-                  report: report,
-                  cookingTime: cookingTimeCtrl.text,
-                  dryMoisture: dryMoistureCtrl.text,
-                  roaster: roasterCtrl.text,
-                  tempVn: tempVnCtrl.text,
-                  roastDuration: roastDurationCtrl.text,
-                  soackingMoisture: soakingMoistureCtrl.text,
-                  moistureAfterRoast: moistureAfterCtrl.text,
-                  totalRoasted: totalRoastedCtrl.text,
-                  cuttingLine: selectedCuttingLine,
-                );
-
-                if (success && mounted) {
-                  Navigator.of(dialogContext).pop();
-                  _loadReports(); // 🔄 refresh table
-                }
-              },
-              child: const Text("Submit"),
-            ),
-          ],
+            );
+          },
         );
       },
     );
@@ -524,45 +542,50 @@ class _PendingCalibrationPageState extends State<TasksPage> {
       return const Center(child: Text("No pending calibration reports"));
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowColor:
-            MaterialStateProperty.all(Colors.grey.shade300),
-        columns: const [
-          DataColumn(label: Text("Date")),
-          DataColumn(label: Text("Lot")),
-          DataColumn(label: Text("Origin")),
-          DataColumn(label: Text("Bag Wt")),
-          DataColumn(label: Text("Size")),
-          DataColumn(label: Text("Bags")),
-          DataColumn(label: Text("Qty")),
-          DataColumn(label: Text("%")),
-          DataColumn(label: Text("Count/Kg")),
-          DataColumn(label: Text("Action")),
-        ],
-        rows: reports.map((r) {
-          return DataRow(
-            cells: [
-              DataCell(Text(r["date"] ?? "-")),
-              DataCell(Text(r["lotMark"] ?? "-")),
-              DataCell(Text(r["origin"] ?? "-")),
-              DataCell(Text("${r["perBagWeight"] ?? "-"}")),
-              DataCell(Text(r["sizeRange"] ?? "-")),
-              DataCell(Text("${r["noOfBags"] ?? "-"}")),
-              DataCell(Text("${r["productionQty"] ?? "-"}")),
-              DataCell(Text("${r["percentage"] ?? "-"}")),
-              DataCell(Text("${r["countPerKg"] ?? "-"}")),
-              DataCell(
-                ElevatedButton(
-                  onPressed: () => _openUpdateDialog(r),
-                  child: const Text("Update"),
+    return Scrollbar(
+      controller: _horizontalCtrl,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _horizontalCtrl,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.all(16),
+        child: DataTable(
+          headingRowColor:
+              MaterialStateProperty.all(Colors.grey.shade300),
+          columns: const [
+            DataColumn(label: Text("Date")),
+            DataColumn(label: Text("Lot")),
+            DataColumn(label: Text("Origin")),
+            DataColumn(label: Text("Bag Wt")),
+            DataColumn(label: Text("Size")),
+            DataColumn(label: Text("Bags")),
+            DataColumn(label: Text("Qty")),
+            DataColumn(label: Text("%")),
+            DataColumn(label: Text("Count/Kg")),
+            DataColumn(label: Text("Action")),
+          ],
+          rows: reports.map((r) {
+            return DataRow(
+              cells: [
+                DataCell(Text(r["date"] ?? "-")),
+                DataCell(Text(r["lotMark"] ?? "-")),
+                DataCell(Text(r["origin"] ?? "-")),
+                DataCell(Text("${r["perBagWeight"] ?? "-"}")),
+                DataCell(Text(r["sizeRange"] ?? "-")),
+                DataCell(Text("${r["noOfBags"] ?? "-"}")),
+                DataCell(Text("${r["productionQty"] ?? "-"}")),
+                DataCell(Text("${r["percentage"] ?? "-"}")),
+                DataCell(Text("${r["countPerKg"] ?? "-"}")),
+                DataCell(
+                  ElevatedButton(
+                    onPressed: () => _openUpdateDialog(r),
+                    child: const Text("Update"),
+                  ),
                 ),
-              ),
-            ],
-          );
-        }).toList(),
+              ],
+            );
+          }).toList(),
+        ),
       ),
     );
   }

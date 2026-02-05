@@ -105,7 +105,7 @@ class _CheckInScreenPageState extends State<CheckInScreenPage> {
             content: Text(
               _checkedOut
                   ? 'Attendance completed for today'
-                  : (_checkedIn ? 'Checked out successfully' : 'Checked in successfully'),
+                  : (_checkedIn ? 'Checked in successfully' : 'Checked in Failed'),
             ),
           ),
         );

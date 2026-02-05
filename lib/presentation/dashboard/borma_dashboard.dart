@@ -381,7 +381,7 @@ class _TasksPageState extends State<TasksPage> {
     setState(() => isLoading = true);
 
     final url =
-        "http://localhost:8080/api/shelling-reports/tenant/${widget.tenantId}/pending";
+        "http://192.168.29.215:8080/api/shelling-reports/tenant/${widget.tenantId}/pending";
 
     try {
       final res = await http.get(Uri.parse(url));
@@ -406,7 +406,7 @@ class _TasksPageState extends State<TasksPage> {
   // ---------------------------------------------------
   Future<void> _markShellingCompleted(int reportId) async {
     final url =
-        "http://localhost:8080/api/shelling-reports/tenant/${widget.tenantId}/report/$reportId";
+        "http://192.168.29.215:8080/api/shelling-reports/tenant/${widget.tenantId}/report/$reportId";
 
     await http.patch(
       Uri.parse(url),
@@ -686,7 +686,7 @@ class _TasksPageState extends State<TasksPage> {
                 };
 
                 final postUrl =
-                    "http://localhost:8080/api/borma-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
+                    "http://192.168.29.215:8080/api/borma-reports/tenant/${widget.tenantId}/employee/${widget.employeeId}";
 
                 final res = await http.post(
                   Uri.parse(postUrl),

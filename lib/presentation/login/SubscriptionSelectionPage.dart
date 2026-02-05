@@ -25,7 +25,7 @@ class _SubscriptionSelectionPageState
   final int durationDays = 29;
 
   final String baseUrl =
-      "http://localhost:8080/api/subscriptions/upgrade";
+      "http://192.168.29.215:8080/api/subscriptions/upgrade";
 
   Future<void> subscribeNow() async {
     setState(() => loading = true);

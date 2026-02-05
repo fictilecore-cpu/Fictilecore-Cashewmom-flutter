@@ -26,7 +26,7 @@ class DepartmentStatusPage extends StatelessWidget {
        ('Shelling', () => ShellingDashboardApp(tenantName: tenantName, tenantId: tenantId, employeeId: employeeId)),
       ('Borma', () => BormaDashboardApp(tenantName: tenantName, tenantId: tenantId, employeeId: employeeId)),
       ('Peeling', () => PeelingDashboardApp(tenantName: tenantName, tenantId: tenantId, employeeId: employeeId)),
-      ('Grading', () => GradingDashboardApp(tenantName: tenantName)),
+      ('Grading', () => GradingDashboardApp(tenantName: tenantName, tenantId: tenantId, employeeId: employeeId)),
       
      
       
