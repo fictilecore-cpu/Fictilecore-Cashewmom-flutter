@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'widgets/login_form.dart';
 
 
-class LoginPage extends StatelessWidget {
-const LoginPage({super.key});
+class LoginPageController extends StatelessWidget {
+const LoginPageController({super.key});
 
 
 @override

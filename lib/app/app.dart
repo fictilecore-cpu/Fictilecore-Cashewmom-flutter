@@ -5,7 +5,7 @@ import 'router.dart';
 
 
 class MyApp extends StatelessWidget {
-const MyApp({super.key});
+const MyApp({super.key, required AuthProvider authProvider, required bool isLoggedIn});
 
 
 @override

@@ -31,7 +31,7 @@ class _ManagerEmployeeAttendancePageState
     try {
  final empRes = await http.get(
   Uri.parse(
-    'http://192.168.29.215:8080/api/employees/tenant/$tenantId',
+    'https://fictilecore.com/api/employees/tenant/$tenantId',
   ),
       );
 
@@ -41,7 +41,7 @@ class _ManagerEmployeeAttendancePageState
       for (var emp in empList) {
         final statusRes = await http.get(
           Uri.parse(
-              'http://192.168.29.215:8080/api/attendance/status?tenantId=$tenantId&employeeId=${emp['id']}'),
+              'https://fictilecore.com/api/attendance/status?tenantId=$tenantId&employeeId=${emp['id']}'),
         );
         final status = json.decode(statusRes.body);
 
@@ -66,8 +66,8 @@ class _ManagerEmployeeAttendancePageState
     final tenantId = auth.userData?['tenant_id'];
 
     final url = emp.checkedIn
-        ? 'http://192.168.29.215:8080/api/attendance/checkout'
-        : 'http://192.168.29.215:8080/api/attendance/checkin';
+        ? 'https://fictilecore.com/api/attendance/checkout'
+        : 'https://fictilecore.com/api/attendance/checkin';
 
     await http.post(
       Uri.parse(url),
@@ -89,7 +89,7 @@ class _ManagerEmployeeAttendancePageState
 
     await http.delete(
       Uri.parse(
-          'http://192.168.29.215:8080/api/attendance/reset?tenantId=$tenantId&employeeId=${emp.id}'),
+          'https://fictilecore.com/api/attendance/reset?tenantId=$tenantId&employeeId=${emp.id}'),
     );
 
     await _loadEmployees();

@@ -15,8 +15,7 @@ class RegisterDirectorPage extends StatefulWidget {
   final String gstNumber;
 
   @override
-  State<RegisterDirectorPage> createState() =>
-      _RegisterDirectorPageState();
+  State<RegisterDirectorPage> createState() => _RegisterDirectorPageState();
 }
 
 class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
@@ -26,19 +25,44 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
   final emailController = TextEditingController();
   final phoneController = TextEditingController();
   final passwordController = TextEditingController();
+  final confirmPasswordController = TextEditingController();
 
   bool isSubmitting = false;
+  bool showPassword = false;
+  bool showConfirmPassword = false;
 
   final RegExp emailRegex =
       RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-  final RegExp phoneRegex = RegExp(r'^[6-9]\d{9}$');
-  final RegExp passwordRegex = RegExp(
-    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$',
-  );
+
+  final RegExp phoneRegex =
+      RegExp(r'^[6-9]\d{9}$');
+
+  final RegExp passwordRegex =
+      RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$');
 
   late final String apiUrl =
-      "http://192.168.29.215:8080/api/employees/tenant/${widget.tenantId}";
+      "https://fictilecore.com/api/employees/tenant/${widget.tenantId}";
 
+  // ---------------- ERROR DIALOG ----------------
+  void _showErrorDialog(String title, String message) {
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("OK"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- SUBMIT ----------------
   Future<void> submitDirector() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -82,20 +106,26 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
           ),
         );
       } else {
-        _showSnack("Failed: ${response.body}");
+        _showErrorDialog(
+          "Registration Failed",
+          response.body.isNotEmpty
+              ? response.body
+              : "Something went wrong. Please try again.",
+        );
       }
     } catch (e) {
-      _showSnack("Error: $e");
+      _showErrorDialog(
+        "Network Error",
+        "Unable to connect to the server.\n\nDetails: $e",
+      );
     } finally {
-      setState(() => isSubmitting = false);
+      if (mounted) {
+        setState(() => isSubmitting = false);
+      }
     }
   }
 
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
+  // ---------------- INPUT DECORATION ----------------
   InputDecoration _inputDecoration(String label, {String? hint}) {
     return InputDecoration(
       labelText: label,
@@ -114,9 +144,11 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
     emailController.dispose();
     phoneController.dispose();
     passwordController.dispose();
+    confirmPasswordController.dispose();
     super.dispose();
   }
 
+  // ---------------- UI ----------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -124,7 +156,6 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
       appBar: AppBar(
         title: const Text("Create Director Account"),
         centerTitle: true,
-        elevation: 0,
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -138,22 +169,21 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
               padding: const EdgeInsets.all(24),
               child: Form(
                 key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    /// TENANT INFO
+
+                    // -------- TENANT INFO --------
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: Colors.blue.shade50,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.blue.shade300,
-                        ),
+                        border: Border.all(color: Colors.blue.shade300),
                       ),
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             widget.tenantName,
@@ -164,10 +194,8 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
                           ),
                           if (widget.gstNumber.isNotEmpty)
                             Padding(
-                              padding:
-                                  const EdgeInsets.only(top: 4),
-                              child:
-                                  Text("GST: ${widget.gstNumber}"),
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text("GST: ${widget.gstNumber}"),
                             ),
                         ],
                       ),
@@ -175,22 +203,25 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
 
                     const SizedBox(height: 24),
 
-                    /// NAME
+                    // -------- NAME --------
                     TextFormField(
                       controller: nameController,
-                      decoration:
-                          _inputDecoration("Full Name *"),
+                      decoration: _inputDecoration("Full Name *"),
+                      textInputAction: TextInputAction.next,
                       validator: (v) =>
                           v == null || v.trim().isEmpty
                               ? "Name is required"
                               : null,
                     ),
+
                     const SizedBox(height: 16),
 
-                    /// EMAIL
+                    // -------- EMAIL --------
                     TextFormField(
                       controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
                       decoration: _inputDecoration("Email *"),
+                      textInputAction: TextInputAction.next,
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) {
                           return "Email is required";
@@ -201,9 +232,10 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
                         return null;
                       },
                     ),
+
                     const SizedBox(height: 16),
 
-                    /// PHONE
+                    // -------- PHONE --------
                     TextFormField(
                       controller: phoneController,
                       keyboardType: TextInputType.phone,
@@ -221,16 +253,30 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
                         return null;
                       },
                     ),
+
                     const SizedBox(height: 16),
 
-                    /// PASSWORD
+                    // -------- PASSWORD --------
                     TextFormField(
                       controller: passwordController,
-                      obscureText: true,
+                      obscureText: !showPassword,
                       decoration: _inputDecoration(
                         "Password *",
                         hint:
                             "Min 8 chars, upper, lower, number & special",
+                      ).copyWith(
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            showPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              showPassword = !showPassword;
+                            });
+                          },
+                        ),
                       ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) {
@@ -243,9 +289,43 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
                       },
                     ),
 
+                    const SizedBox(height: 16),
+
+                    // -------- CONFIRM PASSWORD --------
+                    TextFormField(
+                      controller: confirmPasswordController,
+                      obscureText: !showConfirmPassword,
+                      decoration: _inputDecoration(
+                        "Confirm Password *",
+                      ).copyWith(
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            showConfirmPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              showConfirmPassword =
+                                  !showConfirmPassword;
+                            });
+                          },
+                        ),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) {
+                          return "Confirm your password";
+                        }
+                        if (v != passwordController.text) {
+                          return "Passwords do not match";
+                        }
+                        return null;
+                      },
+                    ),
+
                     const SizedBox(height: 28),
 
-                    /// SUBMIT
+                    // -------- SUBMIT --------
                     SizedBox(
                       height: 48,
                       child: ElevatedButton(
@@ -253,8 +333,7 @@ class _RegisterDirectorPageState extends State<RegisterDirectorPage> {
                             isSubmitting ? null : submitDirector,
                         style: ElevatedButton.styleFrom(
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: isSubmitting

@@ -1,8 +1,8 @@
+import 'package:cashewmom/app/app.dart';
+import 'package:cashewmom/state/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:factory_app/main.dart';
-import 'package:factory_app/state/auth_provider.dart'; // import your AuthProvider if needed
+// import your AuthProvider if needed
 
 void main() {
   testWidgets('Counter increments smoke test', (WidgetTester tester) async {

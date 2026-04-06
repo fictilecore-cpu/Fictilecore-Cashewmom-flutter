@@ -1,4 +1,4 @@
-package com.example.factory_app
+package com.cashewmom.app
 
 import io.flutter.embedding.android.FlutterActivity
 

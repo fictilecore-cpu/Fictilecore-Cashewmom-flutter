@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 class WorkAssignPage extends StatefulWidget {
   final int tenantId;
@@ -14,76 +16,208 @@ class WorkAssignPage extends StatefulWidget {
   State<WorkAssignPage> createState() => _WorkAssignPageState();
 }
 
-class _WorkAssignPageState extends State<WorkAssignPage> {
-  // -------------------------------
-  // SAMPLE EMPLOYEES (API later)
-  // -------------------------------
-  final List<Map<String, dynamic>> employees = List.generate(
-    50,
-    (i) => {"id": i + 1, "name": "Employee ${i + 1}"},
-  );
+// ------------------------------------------------------------
+// MODEL
+// ------------------------------------------------------------
+class EmployeeAssignment {
+  final int id;
+  final String name;
 
-  final Map<int, TextEditingController> wholeCtrls = {};
-  final Map<int, TextEditingController> brokenCtrls = {};
+  bool assigned;
+  int? assignmentId;
+
+  final TextEditingController wholesCtrl;
+  final TextEditingController brokenCtrl;
+
+  EmployeeAssignment({
+    required this.id,
+    required this.name,
+    this.assigned = false,
+    this.assignmentId,
+    double? wholes,
+    double? brokens,
+  }) : wholesCtrl = TextEditingController(text: wholes?.toString() ?? ''),
+       brokenCtrl = TextEditingController(text: brokens?.toString() ?? '');
+}
+
+// ------------------------------------------------------------
+// STATE
+// ------------------------------------------------------------
+class _WorkAssignPageState extends State<WorkAssignPage> {
+  List<EmployeeAssignment> employees = [];
+  bool loading = true;
+
+  late final String lotMark;
+  late final String date;
+  late final String sizeRange;
+  late final String origin;
 
   @override
   void initState() {
     super.initState();
-    for (var e in employees) {
-      wholeCtrls[e["id"]] = TextEditingController();
-      brokenCtrls[e["id"]] = TextEditingController();
+
+    lotMark = widget.reportData["lotMark"]?.toString() ?? "";
+    date = widget.reportData["date"]?.toString() ?? "";
+    sizeRange = widget.reportData["sizeRange"]?.toString() ?? "";
+    origin = widget.reportData["origin"]?.toString() ?? "";
+
+    if (lotMark.isEmpty) {
+      setState(() {
+        loading = false;
+      });
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Lot number is missing")),
+        );
+      });
+      return;
     }
+
+    _loadEmployees();
   }
 
   @override
   void dispose() {
-    for (var c in wholeCtrls.values) {
-      c.dispose();
-    }
-    for (var c in brokenCtrls.values) {
-      c.dispose();
+    for (final e in employees) {
+      e.wholesCtrl.dispose();
+      e.brokenCtrl.dispose();
     }
     super.dispose();
   }
 
-  // -------------------------------
-  // ASSIGN ACTION
-  // -------------------------------
-  void _assignWork(int employeeId) {
-    final wholes = wholeCtrls[employeeId]!.text;
-    final brokens = brokenCtrls[employeeId]!.text;
+  // ------------------------------------------------------------
+  // LOAD EMPLOYEES + ASSIGNMENT STATUS
+  // ------------------------------------------------------------
+  Future<void> _loadEmployees() async {
+    final tenantId = widget.tenantId;
+    final encodedSizeRange = Uri.encodeComponent(sizeRange);
 
-    if (wholes.isEmpty && brokens.isEmpty) {
+    final empRes = await http.get(
+      Uri.parse(
+        "https://fictilecore.com/api/employees/tenant/$tenantId/role/grading_staff",
+      ),
+    );
+
+    final List empList = jsonDecode(empRes.body);
+    final List<EmployeeAssignment> temp = [];
+
+    for (final e in empList) {
+      final int employeeId = e["id"] as int;
+      final String employeeName = e["name"]?.toString() ?? "Unnamed";
+
+      final statusRes = await http.get(
+        Uri.parse(
+          "https://fictilecore.com/api/grading/assignment/status/"
+          "tenant/$tenantId/lotMark/$lotMark/sizeRange/$encodedSizeRange/employee/$employeeId",
+        ),
+      );
+
+      final statusJson = jsonDecode(statusRes.body);
+
+      if (statusJson["assigned"] == true &&
+          statusJson["data"] != null &&
+          statusJson["data"].isNotEmpty) {
+        final data = statusJson["data"][0];
+
+        temp.add(
+          EmployeeAssignment(
+            id: employeeId,
+            name: employeeName,
+            assigned: true,
+            assignmentId: data["id"],
+            wholes: (data["wholesQty"] ?? 0).toDouble(),
+            brokens: (data["brokenQty"] ?? 0).toDouble(),
+          ),
+        );
+      } else {
+        temp.add(EmployeeAssignment(id: employeeId, name: employeeName));
+      }
+    }
+
+    setState(() {
+      employees = temp;
+      loading = false;
+    });
+  }
+
+  // ------------------------------------------------------------
+  // ASSIGN / RE-ASSIGN
+  // ------------------------------------------------------------
+  Future<void> _submit(EmployeeAssignment emp) async {
+    final wholes = double.tryParse(emp.wholesCtrl.text) ?? 0;
+    final brokens = double.tryParse(emp.brokenCtrl.text) ?? 0;
+
+    if (wholes == 0 && brokens == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Enter quantities before assigning")),
+        const SnackBar(content: Text("Enter quantities")),
       );
       return;
     }
 
-    final payload = {
-      "tenantId": widget.tenantId,
-      "employeeId": employeeId,
-      "date": widget.reportData["date"],
-      "lot": widget.reportData["lotMark"],
-      "wholesKg": wholes.isEmpty ? 0 : double.parse(wholes),
-      "brokensKg": brokens.isEmpty ? 0 : double.parse(brokens),
-    };
+    try {
+      http.Response res;
 
-    debugPrint("ASSIGNED => $payload");
+      if (emp.assigned) {
+        res = await http.patch(
+          Uri.parse(
+            "https://fictilecore.com/api/grading/assignment/${emp.assignmentId}",
+          ),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode({
+            "wholesQty": wholes,
+            "brokenQty": brokens,
+          }),
+        );
+      } else {
+        res = await http.post(
+          Uri.parse(
+            "https://fictilecore.com/api/grading/assignment/"
+            "tenant/${widget.tenantId}/employee/${emp.id}",
+          ),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode({
+            "date": date,
+            "lotMark": lotMark,
+            "sizeRange": sizeRange,
+            "wholesQty": wholes,
+            "brokenQty": brokens,
+            "origin": origin,
+          }),
+        );
+      }
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text("Work assigned")));
+      if (res.statusCode != 200 && res.statusCode != 201) {
+        throw Exception("Server rejected the request");
+      }
 
-    wholeCtrls[employeeId]!.clear();
-    brokenCtrls[employeeId]!.clear();
+      emp.assigned = true;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            emp.assigned ? "Re-assigned successfully" : "Assigned successfully",
+          ),
+        ),
+      );
+
+      setState(() {});
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Failed: ${e.toString()}")),
+      );
+    }
   }
 
-  // -------------------------------
+  // ------------------------------------------------------------
   // UI
-  // -------------------------------
+  // ------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
+    if (loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
@@ -103,20 +237,17 @@ class _WorkAssignPageState extends State<WorkAssignPage> {
     );
   }
 
-  // -------------------------------
-  // LOT / DATE HEADER
-  // -------------------------------
   Widget _contextHeader() {
     return Row(
       children: [
-        _contextCard("Date", widget.reportData["date"]),
+        _contextCard("Date", date),
         const SizedBox(width: 12),
-        _contextCard("Lot", widget.reportData["lotMark"]),
+        _contextCard("Lot", lotMark),
       ],
     );
   }
 
-  Widget _contextCard(String label, dynamic value) {
+  Widget _contextCard(String label, String value) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -138,7 +269,7 @@ class _WorkAssignPageState extends State<WorkAssignPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              value?.toString() ?? "-",
+              value.isEmpty ? "-" : value,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ],
@@ -147,170 +278,105 @@ class _WorkAssignPageState extends State<WorkAssignPage> {
     );
   }
 
-  // -------------------------------
-  // EMPLOYEE TABLE (SCROLL SAFE)
-  // -------------------------------
   Widget _employeeTable() {
-    final horizontalCtrl = ScrollController();
-    final verticalCtrl = ScrollController();
-
-    return Container(
-      margin: const EdgeInsets.only(top: 16), // ✅ space from header
-      child: Scrollbar(
-        controller: horizontalCtrl,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: horizontalCtrl,
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: 900,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _tableHeader(),
-                const SizedBox(height: 8), // ✅ gap after header
-
-                Container(
-                  height: MediaQuery.of(context).size.height - 260,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Scrollbar(
-                    controller: verticalCtrl,
-                    thumbVisibility: true,
-                    child: ListView.separated(
-                      controller: verticalCtrl,
-                      itemCount: employees.length,
-                      separatorBuilder: (_, __) =>
-                          Divider(height: 1, color: Colors.grey.shade300),
-                      itemBuilder: (context, index) {
-                        return _employeeRow(employees[index]);
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return ListView.separated(
+      itemCount: employees.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        return _employeeCard(employees[index]);
+      },
     );
   }
 
-  Widget _tableHeader() {
+  Widget _employeeCard(EmployeeAssignment emp) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.blueGrey.shade800,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade300),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.shade200,
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: const Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _HeaderCell("Employee"),
-          _HeaderCell("Wholes (Kg)"),
-          _HeaderCell("Brokens (Kg)"),
-          _HeaderCell("Action"),
+          Text(
+            emp.name,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          Text(
+            "Wholes (Kg)",
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _qtyInput(emp.wholesCtrl),
+
+          const SizedBox(height: 8),
+
+          Text(
+            "Brokens (Kg)",
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _qtyInput(emp.brokenCtrl),
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => _submit(emp),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: emp.assigned ? Colors.orange : Colors.green,
+              ),
+              child: Text(emp.assigned ? "Re-Assign" : "Assign"),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _employeeRow(Map<String, dynamic> employee) {
-    final id = employee["id"];
-
+  Widget _qtyInput(TextEditingController ctrl) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              employee["name"],
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: SizedBox(
+        height: 40,
+        child: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            hintText: "0.00",
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
             ),
-          ),
-
-          Expanded(child: _qtyInput(wholeCtrls[id]!)),
-
-          Expanded(child: _qtyInput(brokenCtrls[id]!)),
-
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: _assignButton(id),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _assignButton(int employeeId) {
-  return ElevatedButton.icon(
-    onPressed: () => _assignWork(employeeId),
-    icon: const Icon(Icons.check_circle_outline, size: 18),
-    
-    label: const Text("Assign"),
-    style: ElevatedButton.styleFrom(
-      backgroundColor: Colors.green.shade600,
-      foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10), // pill button
-      ),
-      elevation: 2,
-    ),
-  );
-}
-
-
-Widget _qtyInput(TextEditingController ctrl) {
-  return Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12), // ✅ left & right gap
-    child: SizedBox(
-      height: 40,
-      child: TextField(
-        controller: ctrl,
-        keyboardType: TextInputType.number,
-        decoration: InputDecoration(
-          hintText: "0.00",
-          isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-
-}
-
-// -------------------------------
-// HEADER CELL
-// -------------------------------
-class _HeaderCell extends StatelessWidget {
-  final String label;
-  const _HeaderCell(this.label);
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 35), // ✅ left & right gap
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
           ),
         ),
       ),
     );
   }
 }
-

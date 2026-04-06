@@ -56,7 +56,7 @@ class _CheckInScreenPageState extends State<CheckInScreenPage> {
 
     try {
       final response = await http.get(Uri.parse(
-          'http://192.168.29.215:8080/api/attendance/status?tenantId=$tenantId&employeeId=$employeeId'));
+          'https://fictilecore.com/api/attendance/status?tenantId=$tenantId&employeeId=$employeeId'));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         setState(() {
@@ -79,8 +79,8 @@ class _CheckInScreenPageState extends State<CheckInScreenPage> {
     final employeeId = auth.userData?["employee_id"];
 
     final url = _checkedIn
-        ? 'http://192.168.29.215:8080/api/attendance/checkout'
-        : 'http://192.168.29.215:8080/api/attendance/checkin';
+        ? 'https://fictilecore.com/api/attendance/checkout'
+        : 'https://fictilecore.com/api/attendance/checkin';
 
     if (_currentPosition == null) await _getCurrentLocation();
 
